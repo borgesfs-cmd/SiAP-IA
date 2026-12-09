@@ -43,8 +43,9 @@ e.page_link("paginas/biblioteca.py", label="Biblioteca")
 m1,m2,m3=st.columns(3)
 m1.metric("Avaliações em andamento",r.avaliacoes_andamento)
 m2.metric("Documentos pendentes",r.documentos_pendentes)
-m3.metric("Versões no catálogo",r.versoes_total)
+m3.metric("Testes no catálogo",r.versoes_total)
 with st.expander("Avisos e conformidade", expanded=bool(r.avisos)):
+    st.metric("Testes elegíveis", r.versoes_elegiveis)
     for aviso in r.avisos:
         st.write(aviso.texto)
         st.page_link(aviso.pagina,label="Consultar")
