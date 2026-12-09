@@ -1,4 +1,7 @@
-# SIAP-IA — instruções para o Claude
+# Synapsi — instruções para o Claude
+
+## Nomenclatura oficial
+Use **Synapsi** na interface, documentação e comunicação do produto; **SYNAPSI** apenas em aplicações gráficas em caixa alta. Preserve identificadores técnicos existentes e registros históricos quando necessários à compatibilidade. Não altere nomes de pacotes, banco de dados ou endereços de implantação sem uma migração específica e testada.
 
 Sistema Inteligente de Avaliação Psicológica. **Uso pessoal e não comercial** de uma psicóloga/psicólogo.
 Leia `docs/DOCUMENTO_MESTRE.md` antes de propor mudanças de escopo. Histórico em `docs/HISTORICO_CONVERSA.md`.
