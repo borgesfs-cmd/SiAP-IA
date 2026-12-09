@@ -1,4 +1,6 @@
-# Colocar o SIAP-IA no ar (sem instalar nada no Mac)
+# Colocar o Synapsi no ar (sem instalar nada no Mac)
+
+Synapsi é o nome oficial do produto. Os identificadores técnicos existentes (`siap-ia` e `borgesfs-cmd/SiAP-IA`) permanecem válidos nesta implantação.
 
 Arquitetura escolhida, porque o computador local é antigo:
 
