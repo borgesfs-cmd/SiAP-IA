@@ -235,7 +235,40 @@ def teoria_resposta():
     with st.expander("Exportar curvas teóricas"):
         st.download_button("Exportar curvas artificiais",curvas.to_csv(index=False).encode("utf-8"),"curvas_teoricas.csv","text/csv",key="tri_teor_csv")
 
-aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional','Análise fatorial','TRI teórica'],horizontal=True)
+
+def qualitativa():
+    from siap.qualitativo_educacional import CODIGOS,CORPUS,exemplo,analisar
+    st.subheader("Análise de conteúdo — oficina educacional")
+    st.caption("Oito trechos inventados sobre aprendizagem. Nenhuma entrada de texto real.")
+    with st.expander("Livro de códigos"):
+        for nome,definicao in CODIGOS.items():
+            st.write(f"**{nome}** — {definicao}")
+    a=exemplo()
+    b={}
+    with st.expander("Codificação manual B",expanded=True):
+        st.caption("A é uma codificação demonstrativa fixa. B é editável; a referência não constitui verdade objetiva.")
+        for uid,trecho,cods in CORPUS:
+            st.write(f"**{uid}** — {trecho}")
+            b[uid]=st.multiselect(f"Categorias B · {uid}",list(CODIGOS),default=list(cods),key=f"qual_edu_{uid}")
+    freq,co,ac,evid=analisar(a,b)
+    st.subheader("Frequência por categoria — codificador A")
+    st.altair_chart(alt.Chart(freq).mark_bar(color="#397EAD").encode(x="Unidades:Q",y=alt.Y("Categoria:N",sort="-x"),tooltip=["Categoria","Unidades"]),width="stretch")
+    st.caption("Contagem de unidades, não de palavras; uma unidade pode integrar várias categorias.")
+    st.subheader("Coocorrência — codificador A")
+    longo=co.rename_axis("I").reset_index().melt("I",var_name="J",value_name="Unidades")
+    base=alt.Chart(longo).encode(x="I:N",y="J:N")
+    st.altair_chart((base.mark_rect().encode(color=alt.Color("Unidades:Q",scale=alt.Scale(scheme="tealblues")),tooltip=["I","J","Unidades"])+base.mark_text().encode(text="Unidades:Q",color=alt.value("#14283F"))).properties(height=240),width="stretch")
+    st.subheader("Concordância A e B")
+    st.dataframe(ac.round(3),hide_index=True,width="stretch")
+    st.write("Kappa é calculado separadamente para cada categoria binária (presença/ausência). Quando a concordância esperada é 1, o coeficiente é indefinido. Frequência não equivale à importância temática; concordância não comprova validade.")
+    st.subheader("Evidências e divergências")
+    apenas=st.checkbox("Somente divergências",key="qual_div")
+    vis=evid.loc[evid.A!=evid.B] if apenas else evid
+    st.dataframe(vis,hide_index=True,width="stretch")
+    st.download_button("Exportar evidências fictícias",vis.to_csv(index=False).encode("utf-8"),"evidencias_ficticias.csv","text/csv",key="qual_csv")
+    st.caption("Exercício de análise categorial estruturada, não análise temática reflexiva automatizada. Não utiliza IA generativa.")
+
+aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional','Análise fatorial','TRI teórica','Análise qualitativa'],horizontal=True)
 if aba=='Descritiva':
     with st.expander("Configurar simulação", expanded=True):
         a,b=st.columns(2)
@@ -280,6 +313,8 @@ elif aba=='Psicometria educacional':
     psicometria()
 elif aba=='Análise fatorial':
     dimensoes()
-else:
+elif aba=='TRI teórica':
     teoria_resposta()
+else:
+    qualitativa()
 rodape()
