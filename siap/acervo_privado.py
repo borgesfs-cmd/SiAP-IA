@@ -53,7 +53,7 @@ def validar(titulo, categoria, direitos, notas="", url="", arquivo=None, autoriz
             raise ValueError("Anexo inválido ou acima de 5 MB.")
         if ext == ".pdf" and not dados.startswith(b"%PDF-"):
             raise ValueError("Assinatura de PDF incompatível.")
-        if ext == ".docx" and not dados.startswith(b"PK\\x03\\x04"):
+        if ext == ".docx" and not dados.startswith(b"PK\x03\x04"):
             raise ValueError("Contêiner DOCX incompatível.")
         if ext == ".txt":
             dados.decode("utf-8", errors="strict")
