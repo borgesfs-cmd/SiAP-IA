@@ -117,3 +117,48 @@ def test_magnitude_zero():
     r["dif"]=0
     e=magnitude(r,5)
     assert e["d"]==0 and e["g"]==0
+
+
+from siap.dashboard_cientifico import simular_relacoes, analisar_relacoes, interpretar_relacoes
+
+def test_relacoes_reprodutiveis():
+    pd.testing.assert_frame_equal(simular_relacoes(),simular_relacoes())
+
+@pytest.mark.parametrize("incl,curva",[(1.,0.),(-1.,0.),(0.,1.5)])
+def test_relacoes_referencia(incl,curva):
+    df=simular_relacoes(200,incl,8.,42,curva)
+    r,a,p,s=analisar_relacoes(df)
+    coef=np.linalg.lstsq(np.column_stack([np.ones(len(df)),df.X]),df.Y,rcond=None)[0]
+    assert r["intercepto"]==pytest.approx(coef[0])
+    assert r["inclinacao"]==pytest.approx(coef[1])
+    assert r["pearson"]==pytest.approx(np.corrcoef(df.X,df.Y)[0,1])
+    assert r["spearman"]==pytest.approx(np.corrcoef(df.X.rank(),df.Y.rank())[0,1])
+    assert r["r2"]==pytest.approx(1-(a.Residuo**2).sum()/((df.Y-df.Y.mean())**2).sum())
+    assert r["rmse"]==pytest.approx(np.sqrt((a.Residuo**2).mean()))
+    assert a.Residuo.mean()==pytest.approx(0,abs=1e-10)
+    assert p.loc["X","Y"]==pytest.approx(r["pearson"])
+    assert s.loc["X","Y"]==pytest.approx(r["spearman"])
+    assert len(interpretar_relacoes(r))==5
+
+def test_relacoes_reta_exata():
+    df=pd.DataFrame({"X":[1.,2.,3.,4.],"Y":[7.,9.,11.,13.],"Z":[4.,1.,3.,2.]})
+    r,_,_,_=analisar_relacoes(df)
+    assert r["inclinacao"]==pytest.approx(2)
+    assert r["intercepto"]==pytest.approx(5)
+    assert r["r2"]==pytest.approx(1)
+    assert r["rmse"]==pytest.approx(0,abs=1e-10)
+
+@pytest.mark.parametrize("kwargs",[{"n":19},{"seed":-1},{"ruido":0},{"inclinacao":4},{"curvatura":float("nan")}])
+def test_relacoes_parametros_invalidos(kwargs):
+    with pytest.raises(ValueError):
+        simular_relacoes(**kwargs)
+
+@pytest.mark.parametrize("tipo",["constante","ausente","infinito","curto"])
+def test_relacoes_dados_invalidos(tipo):
+    df=simular_relacoes()
+    if tipo=="constante": df["X"]=1
+    elif tipo=="ausente": df.loc[0,"Y"]=np.nan
+    elif tipo=="infinito": df.loc[0,"Z"]=np.inf
+    else: df=df.head(2)
+    with pytest.raises(ValueError):
+        analisar_relacoes(df)
