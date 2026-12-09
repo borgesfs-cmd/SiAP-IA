@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude
+from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes
 from siap.ui import iniciar_pagina, rodape
 
 iniciar_pagina("Dashboard científico", "Explore estatística em linguagem acessível.", "📊")
@@ -68,7 +68,51 @@ def inferencia():
         st.dataframe(dados,hide_index=True,width="stretch")
         st.download_button("Exportar comparação sintética",dados.to_csv(index=False).encode("utf-8"),"comparacao_sintetica.csv","text/csv",key="welch_csv")
 
-aba=st.radio('Tipo de análise',['Descritiva','Inferencial'],horizontal=True)
+
+def relacoes():
+    st.subheader("Correlações e regressão linear")
+    st.caption("Experimento com três variáveis numéricas artificiais X, Y e Z.")
+    a,b=st.columns(2)
+    n=a.slider("Observações",20,1000,150,10,key="rel_n")
+    inclinacao=a.slider("Inclinação geradora",-3.0,3.0,0.8,0.1,key="rel_incl")
+    ruido=b.slider("Ruído aleatório",1.0,30.0,8.0,1.0,key="rel_ruido")
+    curva=b.slider("Curvatura geradora",-2.0,2.0,0.0,0.1,key="rel_curva")
+    seed=int(st.number_input("Semente da simulação",0,2**32-1,42,key="rel_seed"))
+    dados=simular_relacoes(n,inclinacao,ruido,seed,curva)
+    r,ajuste,p,s=analisar_relacoes(dados)
+    a,b,c,d=st.columns(4)
+    a.metric("Pearson r",f"{r['pearson']:.3f}")
+    b.metric("Spearman rho",f"{r['spearman']:.3f}")
+    c.metric("R²",f"{r['r2']:.1%}")
+    d.metric("RMSE",f"{r['rmse']:.2f}")
+    st.subheader("Relação entre X e Y")
+    pontos=alt.Chart(ajuste).mark_circle(size=45,opacity=.6,color="#2a78d6").encode(x="X:Q",y="Y:Q",tooltip=["X","Y","Ajustado","Residuo"])
+    reta=alt.Chart(ajuste.sort_values("X")).mark_line(color="#167D70",strokeWidth=3).encode(x="X:Q",y="Ajustado:Q")
+    st.altair_chart((pontos+reta).properties(height=300),width="stretch")
+    st.caption("Cada ponto é uma observação artificial. A reta é o ajuste por mínimos quadrados, não uma previsão validada.")
+    st.subheader("Matriz de correlações")
+    metodo=st.radio("Método",["Pearson","Spearman"],horizontal=True,key="rel_metodo")
+    matriz=p if metodo=="Pearson" else s
+    longa=matriz.rename_axis("Variavel1").reset_index().melt(id_vars="Variavel1",var_name="Variavel2",value_name="Correlacao")
+    base=alt.Chart(longa).encode(x=alt.X("Variavel1:N",title=None),y=alt.Y("Variavel2:N",title=None))
+    celulas=base.mark_rect().encode(color=alt.Color("Correlacao:Q",scale=alt.Scale(domain=[-1,0,1],range=["#7353B5","#F4F4F4","#167D70"])),tooltip=["Variavel1","Variavel2",alt.Tooltip("Correlacao:Q",format=".3f")])
+    rotulos=base.mark_text().encode(text=alt.Text("Correlacao:Q",format=".2f"),color=alt.condition("abs(datum.Correlacao) > 0.65",alt.value("white"),alt.value("#14283F")))
+    st.altair_chart((celulas+rotulos).properties(height=230),width="stretch")
+    st.subheader("Diagnóstico dos resíduos")
+    resid=alt.Chart(ajuste).mark_circle(size=45,opacity=.6,color="#6d6af0").encode(x=alt.X("Ajustado:Q",title="Valor ajustado"),y=alt.Y("Residuo:Q",title="Resíduo observado"),tooltip=["Ajustado","Residuo"])
+    zero=alt.Chart(pd.DataFrame({"zero":[0]})).mark_rule(color="gray",strokeDash=[4,4]).encode(y="zero:Q")
+    st.altair_chart((resid+zero).properties(height=250),width="stretch")
+    st.caption("Curvatura ou mudança sistemática da dispersão indicam aspectos que merecem investigação; não há diagnóstico automático de pressupostos.")
+    st.subheader("Entenda os resultados")
+    for frase in interpretar_relacoes(r):
+        st.write(frase)
+    with st.expander("Método e limitações"):
+        st.write("Correlação de Pearson, correlação de Spearman com postos médios em empates, e regressão linear simples por mínimos quadrados com intercepto. R² e RMSE calculados na amostra de ajuste. Não há validação externa nem inferência causal.")
+    with st.expander("Dados simulados"):
+        st.dataframe(ajuste,hide_index=True,width="stretch")
+        st.download_button("Exportar relações sintéticas",ajuste.to_csv(index=False).encode("utf-8"),"relacoes_sinteticas.csv","text/csv",key="rel_csv")
+
+aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão'],horizontal=True)
 if aba=='Descritiva':
     with st.expander("Configurar simulação", expanded=True):
         a,b=st.columns(2)
@@ -105,6 +149,8 @@ if aba=='Descritiva':
     with st.expander("Dados simulados"):
         st.dataframe(df,hide_index=True,width="stretch")
         st.download_button("Exportar dados sintéticos (CSV)",df.to_csv(index=False).encode("utf-8"),"synapsi_simulacao.csv","text/csv")
-else:
+elif aba=='Inferencial':
     inferencia()
+else:
+    relacoes()
 rodape()
