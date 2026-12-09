@@ -162,3 +162,53 @@ def test_relacoes_dados_invalidos(tipo):
     else: df=df.head(2)
     with pytest.raises(ValueError):
         analisar_relacoes(df)
+
+
+from siap.dashboard_cientifico import simular_medidas, analisar_medidas, analisar_dimensoes
+
+def test_medidas_reprodutiveis():
+    pd.testing.assert_frame_equal(simular_medidas(),simular_medidas())
+
+@pytest.mark.parametrize("inverter,dois",[(False,False),(True,False),(False,True)])
+def test_medidas_alfa(inverter,dois):
+    df=simular_medidas(400,8,.7,42,inverter,dois)
+    r,itens,corr=analisar_medidas(df)
+    k=df.shape[1]
+    esperado=k/(k-1)*(1-df.var(ddof=1).sum()/df.sum(axis=1).var(ddof=1))
+    assert r["alfa"]==pytest.approx(esperado)
+    assert len(itens)==k
+    np.testing.assert_allclose(corr,df.corr())
+    assert r["omega"] is None or 0<=r["omega"]<=1
+    assert r["erro"]==pytest.approx(df.sum(axis=1).std(ddof=1)*np.sqrt(1-esperado)) if 0<=esperado<=1 else r["erro"] is None
+
+@pytest.mark.parametrize("dois,esperado",[(False,1),(True,2)])
+def test_dimensoes_estrutura(dois,esperado):
+    df=simular_medidas(1000,8,.85,42,False,dois)
+    r,q,res=analisar_dimensoes(df)
+    assert r["sugeridos"]==esperado
+    assert len(q)==8
+    assert res is not None
+    assert len([c for c in res.cargas if c.startswith("F")])==esperado
+    assert 0<=r["kmo"]<=1
+    np.testing.assert_allclose(q.Observado,np.linalg.eigvalsh(df.corr())[::-1])
+
+def test_dimensoes_zero(monkeypatch):
+    import siap.estatistica as es
+    monkeypatch.setattr(es,"analise_paralela",lambda n,k:np.full(k,100.))
+    r,q,res=analisar_dimensoes(simular_medidas())
+    assert r["sugeridos"]==0 and res is None
+
+@pytest.mark.parametrize("rot",["nenhuma","varimax","promax"])
+def test_dimensoes_rotacao(rot):
+    r,q,res=analisar_dimensoes(simular_medidas(400,8,.8,42,False,True),2,rot)
+    assert r["extraidos"]==2
+    assert np.isfinite(res.cargas[["F1","F2","Comunalidade"]]).all().all()
+    assert (res.correlacoes_fatores is not None)==(rot=="promax")
+
+def test_dimensoes_singular():
+    df=simular_medidas()
+    df.iloc[:,1]=df.iloc[:,0]
+    with pytest.raises(ValueError):
+        analisar_dimensoes(df)
+    with pytest.raises(ValueError):
+        analisar_medidas(df)
