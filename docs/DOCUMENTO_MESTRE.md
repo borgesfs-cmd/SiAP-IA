@@ -1,4 +1,4 @@
-# SIAP-IA — Documento Mestre v1.9
+# Synapsi — Documento Mestre v1.9
 
 **Versão 1.9 · 31/10/2026 · Escopo: uso pessoal e não comercial**
 Substitui a v1.0 (Word). Consolida decisões e requisitos. Este documento não comprova a situação regulatória de nenhum instrumento e não substitui verificação normativa atualizada.
@@ -50,7 +50,7 @@ Substitui a v1.0 (Word). Consolida decisões e requisitos. Este documento não c
 | Documento Mestre | Arquivo Word fora do código | Markdown versionado no repositório + `CLAUDE.md` |
 
 ## 1. Visão e escopo
-SIAP-IA: apoio ao trabalho de avaliação psicológica em psicodiagnóstico adulto e infantil, seleção e treinamento, trânsito e porte de arma de fogo, e pesquisa. Integra catálogo de instrumentos, conformidade SATEPSI, gestão de avaliações, documentos psicológicos e, depois do MVP, consultoria por IA, análise qualitativa, dashboards e estatística de pesquisa.
+Synapsi: apoio ao trabalho de avaliação psicológica em psicodiagnóstico adulto e infantil, seleção e treinamento, trânsito e porte de arma de fogo, e pesquisa. Integra catálogo de instrumentos, conformidade SATEPSI, gestão de avaliações, documentos psicológicos e, depois do MVP, consultoria por IA, análise qualitativa, dashboards e estatística de pesquisa.
 
 ## 2. Princípios
 1. A IA auxilia; não decide aptidão, diagnóstico, afastamento ou emissão de documento.
@@ -124,7 +124,7 @@ SIAP-IA: apoio ao trabalho de avaliação psicológica em psicodiagnóstico adul
 - Dados profissionais (nome, CRP, titulação, cidade) ficam num perfil único.
 
 ## 7-A. Regra do nome da pessoa avaliada (instrução do sistema)
-1. O SIAP-IA **não grava** o nome de quem é avaliado. Nos textos dos documentos aparece o marcador `{{NOME DA PESSOA AVALIADA}}`.
+1. O Synapsi **não grava** o nome de quem é avaliado. Nos textos dos documentos aparece o marcador `{{NOME DA PESSOA AVALIADA}}`.
 2. O nome é digitado **apenas no momento de baixar o arquivo Word** e substitui o marcador **somente no arquivo gerado**.
 3. Depois do download, o campo é **apagado automaticamente**. O nome não vai para banco, backup, auditoria, hash nem serviço externo.
 4. Para baixar de novo, digita-se o nome outra vez. Sem nome, o marcador sai destacado em vermelho para preenchimento no Word.
