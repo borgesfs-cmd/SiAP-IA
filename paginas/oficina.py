@@ -1,12 +1,29 @@
 """Oficina educacional — planejamento de sessões exclusivamente fictícias."""
+import os
 import streamlit as st
 from siap.ui import exigir_acesso
-from siap.oficina import Oficina, MODOS, ATIVIDADES
+from siap.oficina import abrir_oficina, MODOS, ATIVIDADES
+from sqlalchemy.exc import SQLAlchemyError
 
 exigir_acesso()
 st.title("Baterias e sessões")
 st.caption("Oficina educacional · somente exercícios fictícios. Não realiza avaliações psicológicas.")
-db = Oficina()
+@st.cache_resource
+def _abrir(url, exigir_remoto):
+    return abrir_oficina(url=url, exigir_remoto=exigir_remoto)
+
+url = os.environ.get("OFICINA_DATABASE_URL")
+if not url:
+    try:
+        url = st.secrets.get("OFICINA_DATABASE_URL")
+    except Exception:
+        url = None
+try:
+    db = _abrir(url, os.environ.get("OFICINA_EXIGIR_REMOTO") == "1")
+except (ValueError, SQLAlchemyError, OSError):
+    st.error("Não foi possível abrir o armazenamento educacional. Verifique a configuração.")
+    st.stop()
+st.caption("Armazenamento remoto configurado" if url else "Armazenamento local de desenvolvimento; a hospedagem pode apagar os dados.")
 preferencia = st.session_state.get("oficina_modo", "Individual")
 if st.session_state.pop("oficina_abrir_sessao", False):
     st.session_state["oficina_area"] = "Sessões"
