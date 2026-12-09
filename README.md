@@ -1,4 +1,6 @@
-# SIAP-IA
+# Synapsi
+
+> Nome oficial do produto: **Synapsi**. A denominação anterior SIAP-IA é mantida apenas em referências históricas e identificadores técnicos necessários à compatibilidade.
 
 **Sistema Inteligente de Avaliação Psicológica** — uso pessoal e não comercial.
 
