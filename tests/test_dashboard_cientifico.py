@@ -212,3 +212,31 @@ def test_dimensoes_singular():
         analisar_dimensoes(df)
     with pytest.raises(ValueError):
         analisar_medidas(df)
+
+
+from siap.dashboard_cientifico import curvas_teoricas_tri
+
+def test_tri_localizacao_informacao():
+    c,s=curvas_teoricas_tri([(2,1)],[-1,1,3])
+    assert c.Probabilidade.iloc[1]==pytest.approx(.5)
+    assert c.Informacao.iloc[1]==pytest.approx(1)
+    assert s.Erro.iloc[1]==pytest.approx(1)
+    assert c.Probabilidade.is_monotonic_increasing
+    assert c.Informacao.iloc[0]==pytest.approx(c.Informacao.iloc[2])
+
+def test_tri_soma():
+    c,s=curvas_teoricas_tri([(1,-1),(2,0),(3,1)])
+    np.testing.assert_allclose(c.groupby("Theta").Informacao.sum(),s.Informacao)
+    np.testing.assert_allclose(s.Erro,1/np.sqrt(s.Informacao))
+    assert c.Probabilidade.between(0,1).all()
+    assert (s.Informacao>0).all()
+
+def test_tri_extremos():
+    c,s=curvas_teoricas_tri([(3,3),(3,-3)],[-8,8])
+    assert np.isfinite(s.to_numpy()).all()
+    assert (s.Erro>0).all()
+
+@pytest.mark.parametrize("p,t",[([],None),([(0,0)],None),([(4,0)],None),([(1,4)],None),([(1,float("nan"))],None),([(1,0)],[9]),([(1,0)],[]),([(1,0)],[[0]])])
+def test_tri_invalido(p,t):
+    with pytest.raises(ValueError):
+        curvas_teoricas_tri(p,t)
