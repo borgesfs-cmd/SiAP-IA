@@ -189,3 +189,33 @@ def interpretar_medidas(r):
         "A correlação indicador-total corrigida relaciona cada indicador à soma dos demais. Valores negativos podem refletir direção invertida ou estrutura diferente; não justificam exclusão automática.",
         "Nenhum limite universal de aprovação é aplicado. Estas medidas artificiais não constituem instrumento psicológico, norma ou avaliação individual."
     ]
+
+
+def analisar_dimensoes(df, fatores=None, rotacao="varimax"):
+    """AFE educacional com análise paralela sem impor retenção mínima de um fator."""
+    from siap.estatistica import afe, analise_paralela, kmo, bartlett
+    x=df.to_numpy(dtype=float)
+    n,k=x.shape
+    if n<=k or k<4 or not np.isfinite(x).all() or np.any(x.var(axis=0,ddof=1)<=0):
+        raise ValueError("Dados insuficientes ou sem variabilidade.")
+    r=np.corrcoef(x,rowvar=False)
+    if np.linalg.eigvalsh(r).min()<=1e-10:
+        raise ValueError("Matriz de correlações singular ou quase singular.")
+    if rotacao not in ("nenhuma","varimax","promax") or (fatores is not None and (type(fatores) is not int or not 1<=fatores<=min(3,k-2))):
+        raise ValueError("Configuração fatorial inválida.")
+    obs=np.linalg.eigvalsh(r)[::-1]
+    par=analise_paralela(n,k)
+    sugeridos=0
+    for a,b in zip(obs,par):
+        if a<=b:
+            break
+        sugeridos+=1
+    escolhido=fatores if fatores is not None else sugeridos
+    quadro=pd.DataFrame({"Componente":range(1,k+1),"Observado":obs,"Paralela P95":par})
+    km,_=kmo(r)
+    qui,p=bartlett(r,n)
+    resumo={"kmo":float(km),"bartlett":float(qui),"p":float(p),"sugeridos":sugeridos,"extraidos":escolhido}
+    if escolhido==0 or escolhido>min(3,k-2):
+        return resumo,quadro,None
+    resultado=afe(df,list(df.columns),escolhido,rotacao)
+    return resumo,quadro,resultado
