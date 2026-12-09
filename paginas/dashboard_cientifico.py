@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes, simular_medidas, analisar_medidas, interpretar_medidas, analisar_dimensoes
+from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes, simular_medidas, analisar_medidas, interpretar_medidas, analisar_dimensoes, curvas_teoricas_tri
 from siap.ui import iniciar_pagina, rodape
 
 iniciar_pagina("Dashboard científico", "Explore estatística em linguagem acessível.", "📊")
@@ -205,7 +205,37 @@ def dimensoes():
         st.warning("A extração escolhida difere da sugestão da análise paralela.")
     st.caption("A convergência do extrator existente não é certificada por este painel. Resultados são didáticos e não estabelecem validade de um instrumento.")
 
-aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional','Análise fatorial'],horizontal=True)
+
+def teoria_resposta():
+    st.subheader("TRI — curvas teóricas 2PL")
+    st.caption("Indicadores fictícios, parâmetros conhecidos e nenhuma calibração de instrumentos.")
+    k=st.slider("Quantidade de indicadores fictícios",1,6,3,key="tri_teor_k")
+    parametros=[]
+    for j in range(k):
+        a,b=st.columns(2)
+        discriminacao=a.slider(f"Discriminação {j+1}",0.2,3.0,1.0,0.1,key=f"tri_a_{j}")
+        localizacao=b.slider(f"Localização {j+1}",-3.0,3.0,float((j%3)-1),0.1,key=f"tri_b_{j}")
+        parametros.append((discriminacao,localizacao))
+    curvas,soma=curvas_teoricas_tri(parametros)
+    base=alt.Chart(curvas).mark_line(strokeWidth=2).encode(x=alt.X("Theta:Q",title="Dimensão teórica θ"),color="Indicador:N")
+    st.subheader("Curvas características")
+    st.altair_chart(base.encode(y=alt.Y("Probabilidade:Q",scale=alt.Scale(domain=[0,1])),tooltip=["Indicador","Theta","Probabilidade"]).properties(height=260),width="stretch")
+    st.write("O parâmetro b situa a probabilidade de 0,5. O parâmetro a controla a inclinação; maiores valores produzem uma transição mais acentuada.")
+    st.subheader("Informação por indicador")
+    st.altair_chart(base.encode(y="Informacao:Q",tooltip=["Indicador","Theta","Informacao"]).properties(height=220),width="stretch")
+    st.subheader("Informação combinada e erro condicional")
+    a,b=st.columns(2)
+    a.altair_chart(alt.Chart(soma).mark_line(color="#167D70").encode(x="Theta:Q",y="Informacao:Q",tooltip=["Theta","Informacao"]).properties(height=220),width="stretch")
+    b.altair_chart(alt.Chart(soma).mark_line(color="#7353B5").encode(x="Theta:Q",y="Erro:Q",tooltip=["Theta","Erro"]).properties(height=220),width="stretch")
+    st.write("Sob o modelo 2PL e independência local, a informação total é a soma das informações individuais. O erro padrão teórico é o inverso da raiz quadrada da informação total. Não é uma estimativa de erro clínico.")
+    with st.expander("Método e limites"):
+        st.latex(r"P(\\theta)=1/(1+e^{-a(\\theta-b)})")
+        st.latex(r"I(\\theta)=a^2 P(\\theta)(1-P(\\theta))")
+        st.write("Escala logística D=1. Modelo unidimensional, independência local assumida. Os parâmetros são arbitrários, não estimados. Não há classificação, normas ou interpretação individual.")
+    with st.expander("Exportar curvas teóricas"):
+        st.download_button("Exportar curvas artificiais",curvas.to_csv(index=False).encode("utf-8"),"curvas_teoricas.csv","text/csv",key="tri_teor_csv")
+
+aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional','Análise fatorial','TRI teórica'],horizontal=True)
 if aba=='Descritiva':
     with st.expander("Configurar simulação", expanded=True):
         a,b=st.columns(2)
@@ -248,6 +278,8 @@ elif aba=='Correlações e regressão':
     relacoes()
 elif aba=='Psicometria educacional':
     psicometria()
-else:
+elif aba=='Análise fatorial':
     dimensoes()
+else:
+    teoria_resposta()
 rodape()
