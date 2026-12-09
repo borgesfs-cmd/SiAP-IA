@@ -18,6 +18,8 @@ with a:
         st.caption("Planejar um exercício fictício individual.")
         if st.button("Nova sessão individual", type="primary", use_container_width=True):
             st.session_state["oficina_modo"]="Individual"
+            st.session_state["oficina_abrir_sessao"]=True
+            st.session_state.pop("oficina_sessao_modo", None)
             st.switch_page("paginas/oficina.py")
 with b:
     with st.container(border=True):
@@ -25,8 +27,13 @@ with b:
         st.caption("Organizar participantes fictícios em grupo.")
         if st.button("Nova sessão coletiva", type="primary", use_container_width=True):
             st.session_state["oficina_modo"]="Coletiva"
+            st.session_state["oficina_abrir_sessao"]=True
+            st.session_state.pop("oficina_sessao_modo", None)
             st.switch_page("paginas/oficina.py")
-st.page_link("paginas/oficina.py", label="＋ Criar bateria educacional", icon=":material/playlist_add:")
+if st.button("＋ Criar bateria educacional", use_container_width=True):
+    st.session_state["oficina_area"]="Baterias"
+    st.session_state.pop("oficina_abrir_sessao", None)
+    st.switch_page("paginas/oficina.py")
 st.divider()
 st.subheader("Acesso aos módulos existentes")
 c,d,e=st.columns(3)
