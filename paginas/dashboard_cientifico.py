@@ -2,44 +2,89 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from siap.dashboard_cientifico import simular, resumir, interpretar
+from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao
 from siap.ui import iniciar_pagina, rodape
 
 iniciar_pagina("Dashboard científico", "Explore estatística em linguagem acessível.", "📊")
 st.info("Laboratório educacional: todas as observações são geradas artificialmente. Não são escores de instrumentos nem dados de pessoas.")
-with st.expander("Configurar simulação", expanded=True):
+
+def inferencia():
+    st.subheader("Comparação de médias — teste t de Welch")
+    st.caption("Duas amostras independentes de medidas artificiais, sem dados pessoais.")
     a,b=st.columns(2)
-    n=a.slider("Quantidade de observações",20,2000,200,20)
-    ausentes=b.slider("Valores ausentes (%)",0,30,5)
-    seed=int(a.number_input("Semente de reprodução",0,2**32-1,42))
-    dist=b.radio("Distribuição geradora",["Normal","Assimétrica"])
-df=simular(n,seed,ausentes,dist=="Assimétrica")
-r=resumir(df)
-a,b,c,d=st.columns(4)
-a.metric("Valores válidos",r["validos"])
-b.metric("Média",f"{r['media']:.2f}")
-c.metric("Mediana",f"{r['mediana']:.2f}")
-d.metric("Desvio padrão",f"{r['dp']:.2f}")
-st.subheader("Como os valores se distribuem?")
-base=alt.Chart(df.dropna()).mark_bar(color="#2a78d6").encode(
-    x=alt.X("medida:Q",bin=alt.Bin(maxbins=24),title="Intervalos da medida simulada"),
-    y=alt.Y("count():Q",title="Quantidade"),tooltip=["count()"])
-st.altair_chart(base.properties(height=260),width="stretch")
-st.caption("Cada barra conta as observações em um intervalo. Barras maiores indicam maior frequência, não melhor desempenho.")
-st.subheader("Dispersão e qualidade dos dados")
-box=alt.Chart(df.dropna()).mark_boxplot(extent=1.5,color="#6d6af0").encode(x=alt.X("medida:Q",title="Medida simulada"))
-st.altair_chart(box.properties(height=95),width="stretch")
-a,b=st.columns(2)
-a.metric("Ausentes",r["ausentes"])
-b.metric("Valores sinalizados",r["atipicos"])
-st.subheader("Entenda os resultados")
-for frase in interpretar(r):
-    st.write(frase)
-with st.expander("Método e limitações"):
-    st.write("Média aritmética; mediana; desvio padrão amostral (n−1); quartis por interpolação linear; regra de Tukey de 1,5 × amplitude interquartil. Valores ausentes são excluídos dos cálculos, sem imputação.")
-    st.write("A simulação demonstra conceitos. Não estabelece normas, validade de instrumentos, diagnóstico ou qualquer classificação individual.")
-    st.write("Referência metodológica: Tukey, J. W. (1977). Exploratory Data Analysis. Addison-Wesley.")
-with st.expander("Dados simulados"):
-    st.dataframe(df,hide_index=True,width="stretch")
-    st.download_button("Exportar dados sintéticos (CSV)",df.to_csv(index=False).encode("utf-8"),"synapsi_simulacao.csv","text/csv")
+    na=a.slider("Observações A",10,1000,60,key="welch_na")
+    nb=b.slider("Observações B",10,1000,60,key="welch_nb")
+    da=a.slider("Dispersão geradora A",1,30,10,key="welch_da")
+    db=b.slider("Dispersão geradora B",1,30,10,key="welch_db")
+    delta=st.slider("Diferença geradora B menos A",-30,30,5,key="welch_delta")
+    nivel=st.selectbox("Nível de confiança", [90,95,99],index=1,key="welch_nivel")
+    seed=int(st.number_input("Semente da comparação",0,2**32-1,42,key="welch_seed"))
+    dados,r=comparar_simulacao(na,nb,delta,da,db,seed,nivel/100)
+    a,b,c=st.columns(3)
+    a.metric("Média A",f"{r['media_a']:.2f}")
+    b.metric("Média B",f"{r['media_b']:.2f}")
+    c.metric("Diferença B − A",f"{r['dif']:.2f}")
+    graf=alt.Chart(dados).mark_boxplot(extent=1.5).encode(
+        x=alt.X("Medida:Q",title="Medida artificial"),y="Grupo:N",color="Grupo:N")
+    st.altair_chart(graf.properties(height=140),width="stretch")
+    st.subheader("Incerteza da diferença")
+    tabela=pd.DataFrame([{"dif":r["dif"],"inferior":r["ic_inf"],"superior":r["ic_sup"],"serie":"B − A"}])
+    limite=max(abs(r["ic_inf"]),abs(r["ic_sup"]),1)*1.15
+    eixo=alt.X("inferior:Q",title="Diferença entre médias",scale=alt.Scale(domain=[-limite,limite]))
+    base=alt.Chart(tabela)
+    faixa=base.mark_rule(strokeWidth=4,color="#2a78d6").encode(x=eixo,x2="superior:Q",y="serie:N")
+    ponto=base.mark_point(filled=True,size=100,color="#167D70").encode(x="dif:Q",y="serie:N")
+    zero=alt.Chart(pd.DataFrame({"zero":[0]})).mark_rule(strokeDash=[4,4],color="gray").encode(x="zero:Q")
+    st.altair_chart((faixa+ponto+zero).properties(height=100),width="stretch")
+    a,b=st.columns(2)
+    a.metric(f"IC {nivel}%",f"{r['ic_inf']:.2f} a {r['ic_sup']:.2f}")
+    b.metric("Valor-p bilateral",f"{r['p']:.4g}")
+    for frase in interpretar_comparacao(r):
+        st.write(frase)
+    with st.expander("Método e pressupostos"):
+        st.write("Teste t de Welch bilateral, amostras independentes, variâncias não necessariamente iguais. A simulação gera observações normais. Não se trata de uma análise de pessoas ou de instrumentos psicológicos.")
+        st.write(f"Estatística t: {r['t']:.3f}; graus de liberdade: {r['gl']:.2f}.")
+    with st.expander("Dados da comparação"):
+        st.dataframe(dados,hide_index=True,width="stretch")
+        st.download_button("Exportar comparação sintética",dados.to_csv(index=False).encode("utf-8"),"comparacao_sintetica.csv","text/csv",key="welch_csv")
+
+aba=st.radio('Tipo de análise',['Descritiva','Inferencial'],horizontal=True)
+if aba=='Descritiva':
+    with st.expander("Configurar simulação", expanded=True):
+        a,b=st.columns(2)
+        n=a.slider("Quantidade de observações",20,2000,200,20)
+        ausentes=b.slider("Valores ausentes (%)",0,30,5)
+        seed=int(a.number_input("Semente de reprodução",0,2**32-1,42))
+        dist=b.radio("Distribuição geradora",["Normal","Assimétrica"])
+    df=simular(n,seed,ausentes,dist=="Assimétrica")
+    r=resumir(df)
+    a,b,c,d=st.columns(4)
+    a.metric("Valores válidos",r["validos"])
+    b.metric("Média",f"{r['media']:.2f}")
+    c.metric("Mediana",f"{r['mediana']:.2f}")
+    d.metric("Desvio padrão",f"{r['dp']:.2f}")
+    st.subheader("Como os valores se distribuem?")
+    base=alt.Chart(df.dropna()).mark_bar(color="#2a78d6").encode(
+        x=alt.X("medida:Q",bin=alt.Bin(maxbins=24),title="Intervalos da medida simulada"),
+        y=alt.Y("count():Q",title="Quantidade"),tooltip=["count()"])
+    st.altair_chart(base.properties(height=260),width="stretch")
+    st.caption("Cada barra conta as observações em um intervalo. Barras maiores indicam maior frequência, não melhor desempenho.")
+    st.subheader("Dispersão e qualidade dos dados")
+    box=alt.Chart(df.dropna()).mark_boxplot(extent=1.5,color="#6d6af0").encode(x=alt.X("medida:Q",title="Medida simulada"))
+    st.altair_chart(box.properties(height=95),width="stretch")
+    a,b=st.columns(2)
+    a.metric("Ausentes",r["ausentes"])
+    b.metric("Valores sinalizados",r["atipicos"])
+    st.subheader("Entenda os resultados")
+    for frase in interpretar(r):
+        st.write(frase)
+    with st.expander("Método e limitações"):
+        st.write("Média aritmética; mediana; desvio padrão amostral (n−1); quartis por interpolação linear; regra de Tukey de 1,5 × amplitude interquartil. Valores ausentes são excluídos dos cálculos, sem imputação.")
+        st.write("A simulação demonstra conceitos. Não estabelece normas, validade de instrumentos, diagnóstico ou qualquer classificação individual.")
+        st.write("Referência metodológica: Tukey, J. W. (1977). Exploratory Data Analysis. Addison-Wesley.")
+    with st.expander("Dados simulados"):
+        st.dataframe(df,hide_index=True,width="stretch")
+        st.download_button("Exportar dados sintéticos (CSV)",df.to_csv(index=False).encode("utf-8"),"synapsi_simulacao.csv","text/csv")
+else:
+    inferencia()
 rodape()
