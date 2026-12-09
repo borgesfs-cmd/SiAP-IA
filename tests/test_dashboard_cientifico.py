@@ -37,3 +37,44 @@ def test_insuficientes():
 def test_parametros_invalidos(kwargs):
     with pytest.raises(ValueError):
         simular(**kwargs)
+
+
+from scipy import stats
+from siap.dashboard_cientifico import comparar_simulacao, interpretar_comparacao
+
+@pytest.mark.parametrize("na,nb,da,db,delta,nivel",[(60,60,10,10,0,.95),(20,100,3,25,5,.90),(100,20,25,3,-5,.99)])
+def test_welch_referencia(na,nb,da,db,delta,nivel):
+    df,r=comparar_simulacao(na,nb,delta,da,db,42,nivel)
+    a=df.loc[df.Grupo=="A","Medida"]
+    b=df.loc[df.Grupo=="B","Medida"]
+    ref=stats.ttest_ind(b,a,equal_var=False)
+    ci=ref.confidence_interval(confidence_level=nivel)
+    assert r["t"]==pytest.approx(ref.statistic)
+    assert r["p"]==pytest.approx(ref.pvalue)
+    assert r["gl"]==pytest.approx(ref.df)
+    assert r["ic_inf"]==pytest.approx(ci.low)
+    assert r["ic_sup"]==pytest.approx(ci.high)
+    assert r["dif"]==pytest.approx(b.mean()-a.mean())
+    assert len(interpretar_comparacao(r))==4
+
+def test_welch_reprodutivel():
+    a,r=comparar_simulacao()
+    b,s=comparar_simulacao()
+    pd.testing.assert_frame_equal(a,b)
+    assert r==s
+
+def test_welch_intervalo_nivel():
+    _,a=comparar_simulacao(confianca=.90)
+    _,b=comparar_simulacao(confianca=.99)
+    assert b["ic_inf"]<a["ic_inf"]<a["ic_sup"]<b["ic_sup"]
+
+@pytest.mark.parametrize("kwargs",[{"n_a":9},{"n_b":1001},{"dp_a":0},{"dp_b":31},{"delta":float("nan")},{"seed":-1},{"confianca":1}])
+def test_welch_parametros_invalidos(kwargs):
+    with pytest.raises(ValueError):
+        comparar_simulacao(**kwargs)
+
+@pytest.mark.parametrize("low,high,trecho",[(-1,2,"inclui zero"),(1,2,"não inclui zero"),(-2,-1,"não inclui zero")])
+def test_welch_interpretacao(low,high,trecho):
+    _,r=comparar_simulacao()
+    r.update(ic_inf=low,ic_sup=high)
+    assert trecho in interpretar_comparacao(r)[1]
