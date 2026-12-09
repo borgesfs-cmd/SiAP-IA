@@ -143,3 +143,49 @@ def interpretar_relacoes(r):
         f"O erro quadrático médio em raiz (RMSE) é {r['rmse']:.2f} unidades de Y, calculado na mesma amostra. Examine os resíduos para padrões de curvatura e dispersão não constante.",
         "As observações são artificiais. Não se deve extrapolar a reta além da faixa observada nem inferir características psicológicas de pessoas."
     ]
+
+
+def simular_medidas(n=250,k=6,carga=.7,seed=42,inverter=False,dois_fatores=False):
+    """Indicadores contínuos artificiais; nenhum item de teste real."""
+    if type(n) is not int or not 50<=n<=2000 or type(k) is not int or not 4<=k<=12:
+        raise ValueError("Use 50–2000 observações e 4–12 indicadores.")
+    if type(seed) is not int or not 0<=seed<=2**32-1 or not np.isfinite(carga) or not .1<=carga<=.95:
+        raise ValueError("Parâmetros inválidos.")
+    rng=np.random.default_rng(seed)
+    fatores=rng.normal(size=(n,2))
+    grupos=np.arange(k)%2 if dois_fatores else np.zeros(k,dtype=int)
+    x=carga*fatores[:,grupos]+np.sqrt(1-carga**2)*rng.normal(size=(n,k))
+    if inverter:
+        x[:,-1]*=-1
+    return pd.DataFrame(x,columns=[f"Indicador {i+1:02d}" for i in range(k)])
+
+
+def analisar_medidas(df):
+    """Reutiliza a implementação TCT existente, com controles explícitos."""
+    from siap.estatistica import precisao
+    x=df.to_numpy(dtype=float)
+    if x.ndim!=2 or x.shape[0]<3 or x.shape[1]<4 or not np.isfinite(x).all():
+        raise ValueError("Dados completos e finitos; mínimo de quatro indicadores.")
+    if np.any(x.var(axis=0,ddof=1)<=0) or x.sum(axis=1).var(ddof=1)<=1e-12:
+        raise ValueError("Variância insuficiente.")
+    corr=np.corrcoef(x,rowvar=False)
+    if np.linalg.eigvalsh(corr).min()<=1e-10:
+        raise ValueError("Matriz de correlações singular ou quase singular.")
+    r=precisao(df,list(df.columns))
+    omega=r.omega if r.omega is not None and np.isfinite(r.omega) and 0<=r.omega<=1 else None
+    dp=float(x.sum(axis=1).std(ddof=1))
+    erro=dp*np.sqrt(1-r.alfa) if 0<=r.alfa<=1 else None
+    return {"n":r.n,"k":r.k,"alfa":r.alfa,"omega":omega,
+            "dp_total":dp,"erro":erro,"alfa_padronizado":r.alfa_padronizado},r.itens,pd.DataFrame(corr,index=df.columns,columns=df.columns)
+
+
+def interpretar_medidas(r):
+    omega="não disponível" if r["omega"] is None else f"{r['omega']:.3f}"
+    erro="não calculável com este alfa" if r["erro"] is None else f"{r['erro']:.3f} unidades da soma"
+    return [
+        f"Alfa = {r['alfa']:.3f}: descreve a consistência interna observada dos indicadores artificiais. Não demonstra validade nem unidimensionalidade.",
+        f"Ômega estimado = {omega}. A estimativa existente utiliza um modelo de um fator em indicadores padronizados; sua interpretação depende da adequação desse modelo.",
+        f"Erro padrão de medida ilustrativo, baseado no alfa: {erro}. Pressupõe que o alfa seja uma estimativa adequada de precisão da soma.",
+        "A correlação indicador-total corrigida relaciona cada indicador à soma dos demais. Valores negativos podem refletir direção invertida ou estrutura diferente; não justificam exclusão automática.",
+        "Nenhum limite universal de aprovação é aplicado. Estas medidas artificiais não constituem instrumento psicológico, norma ou avaliação individual."
+    ]
