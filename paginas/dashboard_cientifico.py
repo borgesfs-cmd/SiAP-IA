@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes
+from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes, simular_medidas, analisar_medidas, interpretar_medidas
 from siap.ui import iniciar_pagina, rodape
 
 iniciar_pagina("Dashboard científico", "Explore estatística em linguagem acessível.", "📊")
@@ -112,7 +112,49 @@ def relacoes():
         st.dataframe(ajuste,hide_index=True,width="stretch")
         st.download_button("Exportar relações sintéticas",ajuste.to_csv(index=False).encode("utf-8"),"relacoes_sinteticas.csv","text/csv",key="rel_csv")
 
-aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão'],horizontal=True)
+
+def psicometria():
+    st.subheader("Consistência interna de medidas artificiais")
+    st.caption("Simulação de indicadores contínuos. Nenhum instrumento psicológico real é aplicado ou corrigido.")
+    a,b=st.columns(2)
+    n=a.slider("Observações",50,1500,250,50,key="psi_n")
+    k=b.slider("Indicadores",4,12,6,key="psi_k")
+    carga=a.slider("Intensidade da relação com o fator gerador",0.1,0.95,0.7,0.05,key="psi_carga")
+    dois=b.radio("Estrutura geradora",["Um fator","Dois fatores"],key="psi_fatores")=="Dois fatores"
+    inverter=st.checkbox("Inverter a direção do último indicador",key="psi_inverter")
+    seed=int(st.number_input("Semente da simulação",0,2**32-1,42,key="psi_seed"))
+    dados=simular_medidas(n,k,carga,seed,inverter,dois)
+    r,itens,corr=analisar_medidas(dados)
+    a,b,c=st.columns(3)
+    a.metric("Alfa de Cronbach",f"{r['alfa']:.3f}")
+    b.metric("Ômega unifatorial padronizado",f"{r['omega']:.3f}" if r["omega"] is not None else "Indefinido")
+    c.metric("Erro padrão ilustrativo",f"{r['erro']:.3f}" if r["erro"] is not None else "Indefinido")
+    st.caption(f"Alfa padronizado: {r['alfa_padronizado']:.3f}. Observações: {n}. Indicadores: {k}.")
+    if dois:
+        st.warning("A estrutura geradora tem dois fatores. Uma estimativa unifatorial pode não representar adequadamente essa estrutura.")
+    st.subheader("Relação de cada indicador com os demais")
+    col="r item-total corrigida"
+    barras=alt.Chart(itens).mark_bar(color="#2a78d6").encode(y=alt.Y("Item:N",sort=None),x=alt.X(col+":Q",scale=alt.Scale(domain=[-1,1]),title="Correlação corrigida"),tooltip=["Item",alt.Tooltip(col+":Q",format=".3f")])
+    zero=alt.Chart(pd.DataFrame({"zero":[0]})).mark_rule(color="gray",strokeDash=[3,3]).encode(x="zero:Q")
+    st.altair_chart((barras+zero).properties(height=28*k+40),width="stretch")
+    st.subheader("Matriz de correlações")
+    longa=corr.rename_axis("I").reset_index().melt(id_vars="I",var_name="J",value_name="r")
+    base=alt.Chart(longa).encode(x=alt.X("I:N",title=None),y=alt.Y("J:N",title=None))
+    cel=base.mark_rect().encode(color=alt.Color("r:Q",scale=alt.Scale(domain=[-1,0,1],range=["#7353B5","#F4F4F4","#167D70"])),tooltip=["I","J",alt.Tooltip("r:Q",format=".3f")])
+    txt=base.mark_text(fontSize=10).encode(text=alt.Text("r:Q",format=".2f"),color=alt.condition("abs(datum.r) > 0.65",alt.value("white"),alt.value("#14283F")))
+    st.altair_chart((cel+txt).properties(height=max(220,28*k)),width="stretch")
+    st.subheader("Entenda os resultados")
+    for frase in interpretar_medidas(r):
+        st.write(frase)
+    with st.expander("Tabela de indicadores e método"):
+        st.dataframe(itens.round(3),hide_index=True,width="stretch")
+        st.write("Alfa calculado pela variância dos indicadores e da soma. Ômega estimado pelo motor existente, a partir da matriz de correlações e extração unifatorial por eixos principais. O erro padrão utiliza o desvio padrão da soma e a raiz de 1 menos alfa, quando definido.")
+        st.write("Consistência interna não demonstra validade, estabilidade temporal ou adequação de uma estrutura fatorial. Não há classificação nem recomendação automática de exclusão de indicadores.")
+    with st.expander("Dados artificiais"):
+        st.dataframe(dados,hide_index=True,width="stretch")
+        st.download_button("Exportar indicadores artificiais",dados.to_csv(index=False).encode("utf-8"),"indicadores_artificiais.csv","text/csv",key="psi_csv")
+
+aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional'],horizontal=True)
 if aba=='Descritiva':
     with st.expander("Configurar simulação", expanded=True):
         a,b=st.columns(2)
@@ -151,6 +193,8 @@ if aba=='Descritiva':
         st.download_button("Exportar dados sintéticos (CSV)",df.to_csv(index=False).encode("utf-8"),"synapsi_simulacao.csv","text/csv")
 elif aba=='Inferencial':
     inferencia()
-else:
+elif aba=='Correlações e regressão':
     relacoes()
+else:
+    psicometria()
 rodape()
