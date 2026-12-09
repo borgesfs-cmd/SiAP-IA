@@ -36,3 +36,8 @@ def test_sem_fallback(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "sqlite:///:memory:")
     with pytest.raises(RuntimeError):
         conectar()
+
+
+def test_docx_assinatura():
+    assert validar("Material próprio", "material_proprio", "proprio",
+                   arquivo=("exemplo.docx", b"PK\x03\x04demo"), autorizacao=True)
