@@ -35,3 +35,43 @@ def interpretar(r):
         f"O desvio padrão amostral é {r['dp']:.2f} unidades. Ele expressa a dispersão em torno da média.",
         f"A metade central dos valores está entre os quartis {r['q1']:.2f} e {r['q3']:.2f}. A regra de 1,5 vezes a amplitude interquartil sinalizou {r['atipicos']} valores para inspeção, não para exclusão automática.",
     ]
+
+
+def comparar_simulacao(n_a=60, n_b=60, delta=5., dp_a=10., dp_b=10., seed=42, confianca=.95):
+    """Comparação Welch de duas amostras normais artificiais independentes."""
+    from scipy import stats
+    if any(type(n) is not int or not 10 <= n <= 1000 for n in (n_a,n_b)):
+        raise ValueError("Amostras entre 10 e 1000.")
+    if type(seed) is not int or not 0 <= seed <= 2**32-1:
+        raise ValueError("Semente inválida.")
+    if not np.isfinite([delta,dp_a,dp_b,confianca]).all() or not (-30 <= delta <= 30 and 1 <= dp_a <= 30 and 1 <= dp_b <= 30 and .80 <= confianca <= .99):
+        raise ValueError("Parâmetros de simulação inválidos.")
+    rng=np.random.default_rng(seed)
+    a=rng.normal(50,dp_a,n_a)
+    b=rng.normal(50+delta,dp_b,n_b)
+    ma,mb=float(a.mean()),float(b.mean())
+    va,vb=float(a.var(ddof=1)),float(b.var(ddof=1))
+    u,v=va/n_a,vb/n_b
+    se=np.sqrt(u+v)
+    gl=(u+v)**2/(u*u/(n_a-1)+v*v/(n_b-1))
+    dif=mb-ma
+    t=dif/se
+    p=2*stats.t.sf(abs(t),gl)
+    margem=stats.t.ppf((1+confianca)/2,gl)*se
+    r={"n_a":n_a,"n_b":n_b,"media_a":ma,"media_b":mb,"dif":dif,
+       "ic_inf":float(dif-margem),"ic_sup":float(dif+margem),"p":float(p),
+       "gl":float(gl),"t":float(t),"confianca":confianca,"delta_gerador":delta,
+       "dp_a":float(np.sqrt(va)),"dp_b":float(np.sqrt(vb))}
+    df=pd.DataFrame({"Grupo":["A"]*n_a+["B"]*n_b,"Medida":np.concatenate((a,b))})
+    return df,r
+
+
+def interpretar_comparacao(r):
+    nivel=100*r["confianca"]
+    inclui_zero=r["ic_inf"] <= 0 <= r["ic_sup"]
+    return [
+        f"A diferença observada (B menos A) é {r['dif']:.2f} unidades; o intervalo de confiança de {nivel:.0f}% vai de {r['ic_inf']:.2f} a {r['ic_sup']:.2f}.",
+        "O intervalo inclui zero: os dados não permitem afastar uma diferença nula neste nível de confiança." if inclui_zero else "O intervalo não inclui zero: os dados simulados são incompatíveis com diferença nula neste nível, sob as premissas do método.",
+        f"O valor-p bilateral é {r['p']:.4g}. Ele representa a probabilidade, supondo médias iguais e as premissas do teste, de um resultado ao menos tão extremo quanto o observado; não é a probabilidade de a hipótese nula ser verdadeira.",
+        "Significância estatística não demonstra importância prática. Um intervalo de confiança não atribui probabilidade ao parâmetro fixo após observar os dados.",
+    ]
