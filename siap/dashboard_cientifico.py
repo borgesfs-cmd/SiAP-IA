@@ -219,3 +219,26 @@ def analisar_dimensoes(df, fatores=None, rotacao="varimax"):
         return resumo,quadro,None
     resultado=afe(df,list(df.columns),escolhido,rotacao)
     return resumo,quadro,resultado
+
+
+def curvas_teoricas_tri(parametros, theta=None):
+    """Curvas logísticas 2PL de indicadores inteiramente fictícios (D=1).
+    Nenhuma calibração ou estimação de parâmetros individuais é realizada.
+    """
+    from scipy.special import expit
+    p=np.asarray(parametros,dtype=float)
+    t=np.linspace(-4,4,161) if theta is None else np.asarray(theta,dtype=float)
+    if p.ndim!=2 or p.shape[1]!=2 or not 1<=len(p)<=12 or not np.isfinite(p).all():
+        raise ValueError("Informe de um a doze pares teóricos (a,b).")
+    if np.any((p[:,0]<.2)|(p[:,0]>3)) or np.any(np.abs(p[:,1])>3):
+        raise ValueError("Parâmetros fora dos limites didáticos.")
+    if t.ndim!=1 or not 1<=len(t)<=1000 or not np.isfinite(t).all() or np.any(np.abs(t)>8):
+        raise ValueError("Grade teórica inválida.")
+    prob=expit(p[:,0][None,:]*(t[:,None]-p[:,1][None,:]))
+    info=p[:,0][None,:]**2*prob*(1-prob)
+    total=info.sum(axis=1)
+    nomes=[f"Indicador {j+1:02d}" for j in range(len(p))]
+    curvas=pd.DataFrame({"Theta":np.repeat(t,len(p)),"Indicador":np.tile(nomes,len(t)),
+                         "Probabilidade":prob.ravel(),"Informacao":info.ravel()})
+    soma=pd.DataFrame({"Theta":t,"Informacao":total,"Erro":1/np.sqrt(total)})
+    return curvas,soma
