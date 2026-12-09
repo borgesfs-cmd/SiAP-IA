@@ -75,3 +75,25 @@ def interpretar_comparacao(r):
         f"O valor-p bilateral é {r['p']:.4g}. Ele representa a probabilidade, supondo médias iguais e as premissas do teste, de um resultado ao menos tão extremo quanto o observado; não é a probabilidade de a hipótese nula ser verdadeira.",
         "Significância estatística não demonstra importância prática. Um intervalo de confiança não atribui probabilidade ao parâmetro fixo após observar os dados.",
     ]
+
+
+def magnitude(r, limite):
+    """Magnitude descritiva B−A e comparação com margem didática pré-especificada."""
+    from scipy.special import gammaln
+    if not np.isfinite(limite) or limite <= 0:
+        raise ValueError("A margem deve ser positiva e finita.")
+    na,nb=r["n_a"],r["n_b"]
+    va,vb=r["dp_a"]**2,r["dp_b"]**2
+    gl=na+nb-2
+    dp=np.sqrt(((na-1)*va+(nb-1)*vb)/gl)
+    d=r["dif"]/dp if dp>0 else None
+    j=np.exp(gammaln(gl/2)-.5*np.log(gl/2)-gammaln((gl-1)/2))
+    g=float(j*d) if d is not None else None
+    lo,hi=r["ic_inf"],r["ic_sup"]
+    if lo>limite or hi< -limite:
+        leitura="O intervalo está inteiramente além da margem em uma direção."
+    elif lo>=-limite and hi<=limite:
+        leitura="O intervalo está inteiramente dentro da margem ilustrativa."
+    else:
+        leitura="O intervalo cruza uma fronteira da margem; a relevância permanece incerta."
+    return {"d":d,"g":g,"dp_combinado":float(dp),"margem":limite,"leitura":leitura}
