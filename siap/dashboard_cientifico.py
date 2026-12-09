@@ -97,3 +97,49 @@ def magnitude(r, limite):
     else:
         leitura="O intervalo cruza uma fronteira da margem; a relevância permanece incerta."
     return {"d":d,"g":g,"dp_combinado":float(dp),"margem":limite,"leitura":leitura}
+
+
+def simular_relacoes(n=150, inclinacao=0.8, ruido=8., seed=42, curvatura=0.):
+    """Três variáveis artificiais; X e Z independentes na geração."""
+    if type(n) is not int or not 20 <= n <= 2000:
+        raise ValueError("Amostra entre 20 e 2000.")
+    if type(seed) is not int or not 0 <= seed <= 2**32-1:
+        raise ValueError("Semente inválida.")
+    if not np.isfinite([inclinacao,ruido,curvatura]).all() or not (-3 <= inclinacao <= 3 and 1 <= ruido <= 30 and -2 <= curvatura <= 2):
+        raise ValueError("Parâmetros inválidos.")
+    rng=np.random.default_rng(seed)
+    x=rng.normal(0,10,n)
+    z=rng.normal(0,10,n)
+    y=50+inclinacao*x+curvatura*(x*x/10-10)+rng.normal(0,ruido,n)
+    return pd.DataFrame({"X":x,"Y":y,"Z":z})
+
+
+def analisar_relacoes(df):
+    """Correlação Pearson/Spearman e mínimos quadrados de Y sobre X."""
+    from scipy import stats
+    dados=df[["X","Y","Z"]].astype(float)
+    if len(dados)<3 or not np.isfinite(dados.to_numpy()).all():
+        raise ValueError("São necessários pelo menos três registros completos e finitos.")
+    if (dados.nunique()<2).any():
+        raise ValueError("Cada variável deve possuir valores distintos.")
+    x,y=dados.X,dados.Y
+    pearson=stats.pearsonr(x,y)
+    spearman=stats.spearmanr(x,y)
+    reg=stats.linregress(x,y)
+    ajustado=reg.intercept+reg.slope*x
+    residuos=y-ajustado
+    r={"n":len(dados),"pearson":float(pearson.statistic),
+       "spearman":float(spearman.statistic),"inclinacao":float(reg.slope),
+       "intercepto":float(reg.intercept),"r2":float(reg.rvalue**2),
+       "rmse":float(np.sqrt(np.mean(residuos**2)))}
+    return r,dados.assign(Ajustado=ajustado,Residuo=residuos),dados.corr(method="pearson"),dados.corr(method="spearman")
+
+
+def interpretar_relacoes(r):
+    return [
+        f"Pearson r = {r['pearson']:.3f} descreve a associação linear; Spearman rho = {r['spearman']:.3f} descreve a associação monotônica por postos. Valores próximos de zero não excluem relações não lineares.",
+        f"Na reta ajustada, uma unidade adicional de X corresponde a uma variação estimada de {r['inclinacao']:.3f} unidades de Y, sem implicar causalidade.",
+        f"O R² de {100*r['r2']:.1f}% representa a proporção da variação amostral de Y explicada pelo ajuste linear. Não mede acurácia em dados novos.",
+        f"O erro quadrático médio em raiz (RMSE) é {r['rmse']:.2f} unidades de Y, calculado na mesma amostra. Examine os resíduos para padrões de curvatura e dispersão não constante.",
+        "As observações são artificiais. Não se deve extrapolar a reta além da faixa observada nem inferir características psicológicas de pessoas."
+    ]
