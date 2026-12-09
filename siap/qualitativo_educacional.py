@@ -35,7 +35,7 @@ def matriz(codificacao):
 
 def analisar(a,b):
     x,y=matriz(a),matriz(b)
-    freq=x.sum().rename("Unidades").reset_index(names="Categoria")
+    freq=x.sum().rename_axis("Categoria").reset_index(name="Unidades")
     co=x.T@x
     linhas=[]
     for c in CODIGOS:
