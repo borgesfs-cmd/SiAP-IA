@@ -29,6 +29,7 @@ st.navigation({
         st.Page("paginas/finalidades.py", title="Finalidades", icon=":material/target:"),
     ],
     "Laboratório científico": [
+        st.Page("paginas/dashboard_cientifico.py", title="Dashboard científico", icon=":material/analytics:"),
         st.Page("paginas/paineis.py", title="Painéis", icon=":material/monitoring:"),
         st.Page("paginas/pesquisa.py", title="Pesquisa (estatística)", icon=":material/query_stats:"),
     ],
