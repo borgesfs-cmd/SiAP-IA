@@ -12,7 +12,10 @@ exigir_acesso()
 
 st.navigation({
     "": [
-        st.Page("paginas/inicio.py", title="Início", icon=":material/home:", default=True),
+        st.Page("paginas/inicio.py", title="Área de trabalho", icon=":material/home:", default=True),
+    ],
+    "Organização": [
+        st.Page("paginas/oficina.py", title="Baterias e sessões (educacional)", icon=":material/playlist_add:"),
     ],
     "Atendimento": [
         st.Page("paginas/avaliacoes.py", title="Avaliações", icon=":material/assignment_ind:"),
@@ -25,7 +28,7 @@ st.navigation({
         st.Page("paginas/verificacao_satepsi.py", title="Verificação SATEPSI", icon=":material/verified:"),
         st.Page("paginas/finalidades.py", title="Finalidades", icon=":material/target:"),
     ],
-    "Análises": [
+    "Laboratório científico": [
         st.Page("paginas/paineis.py", title="Painéis", icon=":material/monitoring:"),
         st.Page("paginas/pesquisa.py", title="Pesquisa (estatística)", icon=":material/query_stats:"),
     ],
