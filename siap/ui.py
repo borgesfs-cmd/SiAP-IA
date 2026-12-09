@@ -178,7 +178,7 @@ def exigir_acesso() -> None:
     _, centro, _ = st.columns([1, 1.3, 1])
     with centro:
         st.html('<div style="text-align:center;margin-top:3rem"><img src="app/static/icone.svg" width="64">'
-                '<h2 style="margin:.6rem 0 0">SIAP-IA</h2>'
+                '<h2 style="margin:.6rem 0 0">Synapsi</h2>'
                 '<p style="opacity:.7">Sistema Inteligente de Avaliação Psicológica</p></div>')
         with st.form("login"):
             digitada = st.text_input("Senha de acesso", type="password")
