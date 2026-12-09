@@ -1,10 +1,10 @@
-"""SIAP-IA — ponto de entrada: tema, acesso e navegação agrupada."""
+"""Synapsi — ponto de entrada: tema, acesso e navegação agrupada."""
 
 import streamlit as st
 
 from siap.ui import aplicar_estilo, exigir_acesso
 
-st.set_page_config(page_title="SIAP-IA", page_icon="static/icone.svg", layout="wide",
+st.set_page_config(page_title="Synapsi", page_icon="static/icone.svg", layout="wide",
                    initial_sidebar_state="expanded")
 aplicar_estilo()
 st.logo("static/logo.svg", size="large", icon_image="static/icone.svg")
