@@ -78,3 +78,42 @@ def test_welch_interpretacao(low,high,trecho):
     _,r=comparar_simulacao()
     r.update(ic_inf=low,ic_sup=high)
     assert trecho in interpretar_comparacao(r)[1]
+
+
+from siap.dashboard_cientifico import magnitude
+from math import gamma
+
+def test_magnitude_referencia():
+    _,r=comparar_simulacao(30,50,5,8,12)
+    e=magnitude(r,5)
+    gl=78
+    dp=np.sqrt((29*r["dp_a"]**2+49*r["dp_b"]**2)/gl)
+    d=r["dif"]/dp
+    j=gamma(gl/2)/(np.sqrt(gl/2)*gamma((gl-1)/2))
+    assert e["d"]==pytest.approx(d)
+    assert e["g"]==pytest.approx(j*d)
+    assert abs(e["g"])<=abs(e["d"])
+
+@pytest.mark.parametrize("lo,hi,trecho",[(6,8,"além"),(-8,-6,"além"),(-3,3,"dentro"),(-3,7,"incerta"),(-7,-3,"incerta"),(-5,5,"dentro")])
+def test_magnitude_margens(lo,hi,trecho):
+    _,r=comparar_simulacao()
+    r.update(ic_inf=lo,ic_sup=hi)
+    assert trecho in magnitude(r,5)["leitura"]
+
+@pytest.mark.parametrize("limite",[0,-1,float("nan"),float("inf")])
+def test_magnitude_margem_invalida(limite):
+    _,r=comparar_simulacao()
+    with pytest.raises(ValueError):
+        magnitude(r,limite)
+
+def test_magnitude_sem_dispersao():
+    _,r=comparar_simulacao()
+    r.update(dp_a=0,dp_b=0)
+    e=magnitude(r,5)
+    assert e["d"] is None and e["g"] is None
+
+def test_magnitude_zero():
+    _,r=comparar_simulacao()
+    r["dif"]=0
+    e=magnitude(r,5)
+    assert e["d"]==0 and e["g"]==0
