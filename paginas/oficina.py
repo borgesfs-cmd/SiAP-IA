@@ -7,12 +7,14 @@ exigir_acesso()
 st.title("Baterias e sessões")
 st.caption("Oficina educacional · somente exercícios fictícios. Não realiza avaliações psicológicas.")
 db = Oficina()
-preferencia = st.session_state.pop("oficina_modo", "Individual")
-tab1, tab2 = st.tabs(["Baterias", "Sessões"])
+preferencia = st.session_state.get("oficina_modo", "Individual")
+if st.session_state.pop("oficina_abrir_sessao", False):
+    st.session_state["oficina_area"] = "Sessões"
+area = st.radio("Área", ["Baterias", "Sessões"], horizontal=True, key="oficina_area", label_visibility="collapsed")
 def rotulo(m):
     return f"{m['modo']} · {m['id'][:8]} · {len(m['atividades'])} atividades"
 
-with tab1:
+if area == "Baterias":
     with st.expander("＋ Criar bateria", expanded=True):
         with st.form("criar_bateria"):
             modo = st.radio("Modalidade", MODOS, index=MODOS.index(preferencia) if preferencia in MODOS else 0, horizontal=True)
@@ -46,8 +48,9 @@ with tab1:
                             st.error(str(exc))
                         else:
                             st.rerun()
-with tab2:
-    modelos = db.modelos()
+if area == "Sessões":
+    modalidade = st.radio("Modalidade da sessão", MODOS, index=MODOS.index(preferencia) if preferencia in MODOS else 0, horizontal=True, key="oficina_sessao_modo")
+    modelos = [m for m in db.modelos() if m["modo"] == modalidade]
     if modelos:
         with st.expander("＋ Nova sessão fictícia", expanded=True):
             m = st.selectbox("Modelo", modelos, format_func=rotulo)
@@ -56,8 +59,8 @@ with tab2:
                 db.sessao(m["id"], int(quantidade))
                 st.rerun()
     else:
-        st.info("Crie uma bateria educacional primeiro.")
-    sessoes = db.sessoes()
+        st.info("Crie uma bateria educacional para esta modalidade na área Baterias.")
+    sessoes = [s for s in db.sessoes() if s["modo"] == modalidade]
     for s in sessoes:
         with st.container(border=True):
             st.subheader(f"{s['modo']} · {s['id'][:8]}")
