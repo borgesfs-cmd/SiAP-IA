@@ -5,7 +5,7 @@ import streamlit as st
 from siap.ui import aplicar_estilo, exigir_acesso
 
 st.set_page_config(page_title="Synapsi", page_icon="static/icone.svg", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")
 aplicar_estilo()
 st.logo("static/logo.svg", size="large", icon_image="static/icone.svg")
 exigir_acesso()
@@ -15,7 +15,7 @@ st.navigation({
         st.Page("paginas/inicio.py", title="Área de trabalho", icon=":material/home:", default=True),
     ],
     "Organização": [
-        st.Page("paginas/oficina.py", title="Baterias e sessões (educacional)", icon=":material/playlist_add:"),
+        st.Page("paginas/oficina.py", title="Oficina educacional", icon=":material/playlist_add:"),
     ],
     "Atendimento": [
         st.Page("paginas/avaliacoes.py", title="Avaliações", icon=":material/assignment_ind:"),
