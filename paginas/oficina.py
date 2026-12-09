@@ -1,0 +1,70 @@
+"""Oficina educacional — planejamento de sessões exclusivamente fictícias."""
+import streamlit as st
+from siap.ui import exigir_acesso
+from siap.oficina import Oficina, MODOS, ATIVIDADES
+
+exigir_acesso()
+st.title("Baterias e sessões")
+st.caption("Oficina educacional · somente exercícios fictícios. Não realiza avaliações psicológicas.")
+db = Oficina()
+preferencia = st.session_state.pop("oficina_modo", "Individual")
+tab1, tab2 = st.tabs(["Baterias", "Sessões"])
+def rotulo(m):
+    return f"{m['modo']} · {m['id'][:8]} · {len(m['atividades'])} atividades"
+
+with tab1:
+    with st.expander("＋ Criar bateria", expanded=True):
+        with st.form("criar_bateria"):
+            modo = st.radio("Modalidade", MODOS, index=MODOS.index(preferencia) if preferencia in MODOS else 0, horizontal=True)
+            atividades = st.multiselect("Atividades em ordem de execução", ATIVIDADES)
+            if st.form_submit_button("Criar bateria", type="primary"):
+                try:
+                    db.criar(modo, atividades)
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    st.toast("Modelo educacional criado.")
+                    st.rerun()
+    modelos = db.modelos()
+    if not modelos:
+        st.info("Crie um modelo para organizar suas sessões fictícias.")
+    for m in modelos:
+        with st.container(border=True):
+            st.subheader(rotulo(m))
+            st.caption("Versão derivada" if m["anterior"] else "Versão inicial")
+            st.write(" → ".join(m["atividades"]))
+            if st.button("Duplicar", key="dup_"+m["id"]):
+                db.duplicar(m["id"])
+                st.rerun()
+            with st.expander("Criar revisão"):
+                with st.form("rev_"+m["id"]):
+                    novo = st.multiselect("Sequência revisada", ATIVIDADES, default=m["atividades"])
+                    if st.form_submit_button("Salvar nova versão"):
+                        try:
+                            db.criar(m["modo"], novo, m["id"])
+                        except ValueError as exc:
+                            st.error(str(exc))
+                        else:
+                            st.rerun()
+with tab2:
+    modelos = db.modelos()
+    if modelos:
+        with st.expander("＋ Nova sessão fictícia", expanded=True):
+            m = st.selectbox("Modelo", modelos, format_func=rotulo)
+            quantidade = 1 if m["modo"] == "Individual" else st.number_input("Participantes fictícios", min_value=2, max_value=100, value=10, step=1)
+            if st.button("Criar sessão", type="primary"):
+                db.sessao(m["id"], int(quantidade))
+                st.rerun()
+    else:
+        st.info("Crie uma bateria educacional primeiro.")
+    sessoes = db.sessoes()
+    for s in sessoes:
+        with st.container(border=True):
+            st.subheader(f"{s['modo']} · {s['id'][:8]}")
+            st.caption(f"{len(s['participantes'])} participantes fictícios")
+            st.progress(len(s["concluidas"])/len(s["atividades"]))
+            with st.form("sessao_"+s["id"]):
+                concluidas = st.multiselect("Atividades concluídas", s["atividades"], default=s["concluidas"])
+                if st.form_submit_button("Salvar andamento"):
+                    db.progresso(s["id"], concluidas)
+                    st.rerun()
