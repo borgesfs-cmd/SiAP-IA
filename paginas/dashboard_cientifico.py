@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes, simular_medidas, analisar_medidas, interpretar_medidas
+from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude, simular_relacoes, analisar_relacoes, interpretar_relacoes, simular_medidas, analisar_medidas, interpretar_medidas, analisar_dimensoes
 from siap.ui import iniciar_pagina, rodape
 
 iniciar_pagina("Dashboard científico", "Explore estatística em linguagem acessível.", "📊")
@@ -154,7 +154,58 @@ def psicometria():
         st.dataframe(dados,hide_index=True,width="stretch")
         st.download_button("Exportar indicadores artificiais",dados.to_csv(index=False).encode("utf-8"),"indicadores_artificiais.csv","text/csv",key="psi_csv")
 
-aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional'],horizontal=True)
+
+def dimensoes():
+    st.subheader("Análise fatorial exploratória")
+    st.caption("Indicadores contínuos artificiais; nenhuma resposta a instrumento real.")
+    a,b=st.columns(2)
+    n=a.slider("Observações",100,1000,400,50,key="afe_n")
+    k=b.slider("Indicadores",6,12,8,key="afe_k")
+    carga=a.slider("Carga geradora",0.1,0.95,0.7,0.05,key="afe_carga")
+    dois=b.radio("Estrutura geradora",["Um fator","Dois fatores"],key="afe_dim")=="Dois fatores"
+    seed=int(st.number_input("Semente",0,2**32-1,42,key="afe_seed"))
+    escolha=st.selectbox("Fatores a extrair",["Análise paralela",1,2,3],key="afe_escolha")
+    rot=st.selectbox("Rotação",["varimax","promax","nenhuma"],key="afe_rot")
+    dados=simular_medidas(n,k,carga,seed,False,dois)
+    try:
+        r,q,res=analisar_dimensoes(dados,None if escolha=="Análise paralela" else escolha,rot)
+    except (ValueError,ArithmeticError) as exc:
+        st.warning(f"Não foi possível estimar a estrutura: {exc}")
+        return
+    a,b,c=st.columns(3)
+    a.metric("KMO geral",f"{r['kmo']:.3f}")
+    b.metric("Bartlett (valor-p)",f"{r['p']:.3g}")
+    c.metric("Fatores sugeridos",r["sugeridos"])
+    st.subheader("Autovalores e análise paralela")
+    longo=q.melt("Componente",var_name="Série",value_name="Autovalor")
+    graf=alt.Chart(longo).mark_line(point=True).encode(x=alt.X("Componente:O"),y="Autovalor:Q",color="Série:N",tooltip=["Componente","Série","Autovalor"])
+    st.altair_chart(graf.properties(height=250),width="stretch")
+    st.caption(f"Critério de Kaiser: {int((q.Observado>1).sum())} autovalores acima de 1. A análise paralela compara os autovalores observados com o percentil 95 de matrizes aleatórias; retém a sequência inicial que supera a referência.")
+    st.write("KMO resume a relação entre correlações e correlações parciais. Bartlett testa a hipótese de matriz identidade; um resultado significativo não determina o número de fatores.")
+    if res is None:
+        st.info("Não foi realizada extração: a sugestão automática é zero ou excede os limites didáticos deste módulo.")
+        return
+    st.subheader("Cargas fatoriais")
+    fs=[c for c in res.cargas.columns if c.startswith("F")]
+    longa=res.cargas.melt("Item",value_vars=fs,var_name="Fator",value_name="Carga")
+    base=alt.Chart(longa).encode(x="Fator:N",y=alt.Y("Item:N",sort=None))
+    cel=base.mark_rect().encode(color=alt.Color("Carga:Q",scale=alt.Scale(domain=[-1,0,1],range=["#7353B5","#F4F4F4","#167D70"])),tooltip=["Item","Fator","Carga"])
+    txt=base.mark_text().encode(text=alt.Text("Carga:Q",format=".2f"),color=alt.condition("abs(datum.Carga)>0.65",alt.value("white"),alt.value("#14283F")))
+    st.altair_chart((cel+txt).properties(height=30*k),width="stretch")
+    st.dataframe(res.cargas.round(3),hide_index=True,width="stretch")
+    if res.correlacoes_fatores is not None:
+        st.write("Correlações entre fatores")
+        st.dataframe(res.correlacoes_fatores.round(3),width="stretch")
+        st.caption("Promax apresenta cargas da matriz-padrão. A variância por fator não é aditiva.")
+    st.write("O sinal dos fatores pode ser invertido sem alterar o modelo. Cargas não demonstram causalidade nem validade; comunalidades indicam a variância representada pelo modelo comum.")
+    for aviso in res.alertas:
+        if "análise paralela sugere" not in aviso:
+            st.caption(aviso)
+    if r["sugeridos"]!=r["extraidos"]:
+        st.warning("A extração escolhida difere da sugestão da análise paralela.")
+    st.caption("A convergência do extrator existente não é certificada por este painel. Resultados são didáticos e não estabelecem validade de um instrumento.")
+
+aba=st.radio('Tipo de análise',['Descritiva','Inferencial','Correlações e regressão','Psicometria educacional','Análise fatorial'],horizontal=True)
 if aba=='Descritiva':
     with st.expander("Configurar simulação", expanded=True):
         a,b=st.columns(2)
@@ -195,6 +246,8 @@ elif aba=='Inferencial':
     inferencia()
 elif aba=='Correlações e regressão':
     relacoes()
-else:
+elif aba=='Psicometria educacional':
     psicometria()
+else:
+    dimensoes()
 rodape()
