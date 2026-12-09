@@ -9,8 +9,8 @@ exigir_acesso()
 st.title("Baterias e sessões")
 st.caption("Oficina educacional · somente exercícios fictícios. Não realiza avaliações psicológicas.")
 @st.cache_resource
-def _abrir(url, exigir_remoto):
-    return abrir_oficina(url=url, exigir_remoto=exigir_remoto)
+def _abrir(url, exigir_remoto, caminho):
+    return abrir_oficina(url=url, exigir_remoto=exigir_remoto, caminho=caminho)
 
 url = os.environ.get("OFICINA_DATABASE_URL")
 if not url:
@@ -19,7 +19,8 @@ if not url:
     except Exception:
         url = None
 try:
-    db = _abrir(url, os.environ.get("OFICINA_EXIGIR_REMOTO") == "1")
+    db = _abrir(url, os.environ.get("OFICINA_EXIGIR_REMOTO") == "1",
+                os.environ.get("OFICINA_SQLITE_PATH", "data/oficina_educacional.db"))
 except (ValueError, SQLAlchemyError, OSError):
     st.error("Não foi possível abrir o armazenamento educacional. Verifique a configuração.")
     st.stop()
