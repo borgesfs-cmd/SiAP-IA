@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao
+from siap.dashboard_cientifico import simular, resumir, interpretar, comparar_simulacao, interpretar_comparacao, magnitude
 from siap.ui import iniciar_pagina, rodape
 
 iniciar_pagina("Dashboard científico", "Explore estatística em linguagem acessível.", "📊")
@@ -41,6 +41,26 @@ def inferencia():
     b.metric("Valor-p bilateral",f"{r['p']:.4g}")
     for frase in interpretar_comparacao(r):
         st.write(frase)
+
+    st.subheader("Magnitude e relevância prática")
+    margem=st.slider("Margem ilustrativa de relevância (unidades)",0.5,30.0,5.0,0.5,key="efeito_margem")
+    e=magnitude(r,margem)
+    a,b,c=st.columns(3)
+    a.metric("d de Cohen",f"{e['d']:.3f}" if e["d"] is not None else "Indefinido")
+    b.metric("g de Hedges",f"{e['g']:.3f}" if e["g"] is not None else "Indefinido")
+    c.metric("Diferença bruta",f"{r['dif']:.2f}")
+    dom=max(abs(r["ic_inf"]),abs(r["ic_sup"]),margem)*1.2
+    escala=alt.Scale(domain=[-dom,dom])
+    zona=alt.Chart(pd.DataFrame({"min":[-margem],"max":[margem]})).mark_rect(color="#a8b4c0",opacity=.23).encode(x=alt.X("min:Q",scale=escala,title="Diferença em unidades originais"),x2="max:Q")
+    barra=alt.Chart(tabela).mark_rule(strokeWidth=4,color="#2a78d6").encode(x=alt.X("inferior:Q",scale=escala),x2="superior:Q",y="serie:N")
+    centro=alt.Chart(tabela).mark_point(filled=True,size=90,color="#167D70").encode(x=alt.X("dif:Q",scale=escala),y="serie:N")
+    referencia=alt.Chart(pd.DataFrame({"zero":[0]})).mark_rule(strokeDash=[4,4],color="gray").encode(x=alt.X("zero:Q",scale=escala))
+    st.altair_chart((zona+barra+centro+referencia).properties(height=100),width="stretch")
+    st.write(e["leitura"])
+    st.caption("A faixa cinza representa a margem escolhida. Escolha-a antes de examinar resultados em um estudo real. A comparação gráfica não constitui teste formal de equivalência.")
+    st.write("d e g expressam a diferença em unidades do desvio padrão combinado. O sinal mostra a direção B menos A. Quando as dispersões são muito diferentes, a padronização combinada pode dificultar a interpretação.")
+    st.caption("Não existem limites universais de importância prática. Nesta simulação, a margem é apenas didática; não há decisão clínica.")
+
     with st.expander("Método e pressupostos"):
         st.write("Teste t de Welch bilateral, amostras independentes, variâncias não necessariamente iguais. A simulação gera observações normais. Não se trata de uma análise de pessoas ou de instrumentos psicológicos.")
         st.write(f"Estatística t: {r['t']:.3f}; graus de liberdade: {r['gl']:.2f}.")
