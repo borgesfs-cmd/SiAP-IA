@@ -1,7 +1,7 @@
 name: Fluxos web
 on:
   push:
-    branches: [main, feat/finalidades-documentos-anexos, feat/acesso-aberto-testes, feat/htp-entrevistas-inqueritos, feat/dashboard-apoio-integrado]
+    branches: [main, feat/finalidades-documentos-anexos, feat/acesso-aberto-testes, feat/htp-entrevistas-inqueritos, feat/dashboard-apoio-integrado, feat/consultoria-acervo]
   pull_request:
   workflow_dispatch:
 jobs:

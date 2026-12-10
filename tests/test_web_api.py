@@ -306,3 +306,67 @@ def test_dashboard_calculo_visual_e_integracao_http(client):
     assert len(client.get(f'/api/core/avaliacoes/{id}/dashboard').json()['evidencias'])==3
     client.cookies.clear()
     assert client.get(f'/api/core/avaliacoes/{id}/dashboard').status_code==401
+
+
+def test_acervo_privado_nao_e_liberado_pelo_modo_publico(client,monkeypatch):
+    from siap import consultoria_acervo as ca
+    from tests.test_consultoria_acervo import fonte
+    monkeypatch.setenv('SYNAPSI_TESTE_ABERTO','1')
+    monkeypatch.setattr(ca,'ler_fontes',lambda:[fonte()])
+    assert client.get('/api/core/bootstrap').status_code==200
+    assert client.get('/api/core/conhecimento/status').status_code==401
+    assert client.post('/api/core/conhecimento/consultar',json={}).status_code==401
+    # O login normal em testes abertos não cria audiência para o acervo.
+    assert client.post('/api/core/login',json={'senha':SENHA}).status_code==200
+    assert client.get('/api/core/conhecimento/status').status_code==401
+    assert client.post('/api/core/conhecimento/entrar',json={'senha':'incorreta'}).status_code==401
+    r=client.post('/api/core/conhecimento/entrar',json={'senha':SENHA})
+    assert r.status_code==200
+    assert all(x in r.headers['set-cookie'].lower() for x in ['httponly','secure','samesite=strict'])
+    assert client.get('/api/core/conhecimento/status').json()['fichas_revisadas']==1
+    id=client.post('/api/core/espacos',json={'entrada':'correcao'}).json()['id']
+    q={'avaliacao_id':id,'pergunta':'Como interpretar percentis?', 'dominio':'psicometria','confirmo_sinteticos':True}
+    d=client.post('/api/core/conhecimento/consultar',json=q)
+    assert d.status_code==200,d.text
+    assert d.json()['fontes'][0]['id']=='F1' and not d.json()['salvo_no_caso']
+    assert client.get(f'/api/core/avaliacoes/{id}').json()['registros']==[]
+    assert client.post('/api/core/conhecimento/consultar',json=q|{'confirmo_sinteticos':'true'}).status_code==422
+    assert client.post('/api/core/conhecimento/consultar',json=q|{'modo':'generativo','autorizo_envio':False}).status_code==422
+    assert client.post('/api/core/conhecimento/sair',json={}).status_code==200
+    assert client.get('/api/core/conhecimento/status').status_code==401
+    assert client.get('/api/core/bootstrap').status_code==200
+
+
+def test_cookie_do_app_nao_autoriza_acervo_e_troca_senha_revoga(client,monkeypatch):
+    from siap import consultoria_acervo as ca
+    monkeypatch.setattr(ca,'ler_fontes',lambda:[])
+    entrar(client)
+    client.cookies.set(web.COOKIE_KB,client.cookies.get(web.COOKIE),domain='testserver.local',path='/')
+    assert client.get('/api/core/conhecimento/status').status_code==401
+    client.post('/api/core/conhecimento/entrar',json={'senha':SENHA})
+    assert client.get('/api/core/conhecimento/status').status_code==200
+    monkeypatch.setenv('APP_PASSWORD','outra-senha-administrativa-123456')
+    assert client.get('/api/core/conhecimento/status').status_code==401
+
+
+def test_configuracao_ia_privada_exige_consentimento_cifra_chave_e_nao_expoe(client,monkeypatch):
+    from siap import ia,segredos
+    from siap.models import SegredoCifrado
+    monkeypatch.setenv('SYNAPSI_TESTE_ABERTO','1')
+    seen=[]
+    monkeypatch.setattr(ia,'testar_chave',lambda chave:seen.append(chave) or 'Modelo de teste')
+    segredo_teste='chave-falsa-exclusiva-do-teste-123456789'
+    body={'habilitar':True,'chave_api':segredo_teste,'confirmo_sinteticos':True,'autorizo_envio':True}
+    assert client.post('/api/core/conhecimento/ia/configurar',json=body).status_code==401
+    client.post('/api/core/conhecimento/entrar',json={'senha':SENHA})
+    assert client.post('/api/core/conhecimento/ia/configurar',json=body|{'autorizo_envio':False}).status_code==422
+    assert not seen
+    r=client.post('/api/core/conhecimento/ia/configurar',json=body)
+    assert r.status_code==200 and segredo_teste not in r.text and seen==[segredo_teste]
+    with web.fabrica().begin() as s:
+        row=s.get(SegredoCifrado,segredos.CHAVE_ANTHROPIC)
+        assert segredo_teste not in row.cifrado
+        assert segredos.ler(s,segredos.CHAVE_ANTHROPIC)==segredo_teste
+        logs=' '.join(x.detalhes for x in s.scalars(select(RegistroAuditoria)))
+        assert segredo_teste not in logs
+    assert client.post('/api/core/conhecimento/ia/configurar',json={'habilitar':False}).status_code==200

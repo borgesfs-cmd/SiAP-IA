@@ -41,6 +41,10 @@
       "dest": "/web/assets/$1"
     },
     {
+      "src": "/conhecimento\\.js",
+      "dest": "/web/conhecimento.js"
+    },
+    {
       "src": "/resultados\\.js",
       "dest": "/web/resultados.js"
     },

@@ -28,7 +28,7 @@ def main():
     with TemporaryDirectory(prefix="synapsi-web-ci-") as tmp:
         p = Path(tmp)
         url = "sqlite:///" + str(p / "web.db")
-        env = dict(os.environ, SIAP_AMBIENTE="teste", APP_PASSWORD="senha-sintetica-web-exclusiva", DATABASE_URL=url)
+        env = dict(os.environ, SIAP_AMBIENTE="teste", APP_PASSWORD="senha-sintetica-web-exclusiva", DATABASE_URL=url, SYNAPSI_KB_FIXTURE="1")
         os.environ["SIAP_AMBIENTE"] = "teste"
         from siap.db import criar_engine, fabrica_sessoes
         from siap.finalidades import carregar_finalidades_padrao
@@ -143,6 +143,26 @@ def main():
                     page.locator('#clinical-integration button').click()
                     expect(page.locator('#notice')).to_contain_text('Análise salva')
                     page.screenshot(path=str(OUT/'dashboard-integracao.png'),full_page=True)
+                    page.locator('[data-open-consultor]').click()
+                    expect(page.locator('#kb-login')).to_be_visible()
+                    page.locator('#kb-login [name=senha]').fill(env['APP_PASSWORD'])
+                    page.locator('#kb-login button').click()
+                    expect(page.locator('#kb-consult')).to_be_visible()
+                    page.locator('#kb-consult [name=dominio]').select_option('psicometria')
+                    page.locator('#kb-consult [name=pergunta]').fill('Como interpretar percentis de memória?')
+                    page.locator('#kb-consult [name=confirmo_sinteticos]').check()
+                    page.locator('#kb-consult [type=submit]').click()
+                    expect(page.locator('#kb-result')).to_contain_text('Percentis representam posição')
+                    expect(page.locator('#kb-result')).to_contain_text('Fonte fictícia de psicometria')
+                    page.screenshot(path=str(OUT/'consulta-fundamentada.png'),full_page=True)
+                    page.locator('#kb-consult [name=pergunta]').fill('Explique astronomia e galáxias')
+                    page.locator('#kb-consult [type=submit]').click()
+                    expect(page.locator('#kb-result')).to_contain_text('Não encontrei uma ficha revisada')
+                    page.locator('#kb-logout').click()
+                    expect(page.locator('#kb-login')).to_be_visible()
+                    page.locator('#nav [data-page="application"]').click()
+                    page.locator('[data-open-eval]').first.click()
+
                     page.locator('[data-work-tab="correcao"]').click()
                     page.locator('#loose-correction [name=instrumento]').fill("Material fictício")
                     page.locator('#loose-correction [name=resultado]').fill("Observação profissional exclusivamente fictícia.")
