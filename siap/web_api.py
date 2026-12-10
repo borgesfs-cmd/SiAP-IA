@@ -143,6 +143,9 @@ async def dados(request, permitidos, obrigatorios=()):
         elif key in {"confirmo_revisao_e_autoria", "aceite", "abrange_todas_finalidades", "confirmo_sem_identificadores", "salvar", "confirmo", "confirmo_sinteticos", "autorizo_envio", "habilitar"}:
             if type(value) is not bool:
                 raise HTTPException(422, "Confirmação inválida.")
+        elif key == "desenvolvimento":
+            if not isinstance(value, dict) or len(value) > 5 or any(not isinstance(v, str) or len(v) > 6000 for v in value.values()):
+                raise HTTPException(422, "Desenvolvimento da avaliação inválido.")
         elif key == "secoes":
             if not isinstance(value, dict) or len(value) > 30 or any(not isinstance(v, str) or len(v) > 80000 for v in value.values()):
                 raise HTTPException(422, "Seções inválidas.")
@@ -621,7 +624,7 @@ async def apoio_desenhos(id: int, request: Request):
 async def apoio_integracao(id: int, request: Request):
     from . import apoio_resultados as apoio
     campos = ['demanda', 'hipotese', 'evidencias', 'divergencias', 'alternativas', 'limites', 'conduta', 'referencia']
-    body = await dados(request, campos + ['confirmo'], campos + ['confirmo'])
+    body = await dados(request, campos + ['confirmo', 'desenvolvimento'], campos + ['confirmo'])
     confirmado = body.pop('confirmo')
     with transacao() as s:
         resultado = apoio.integracao_profissional(s, id, **body)

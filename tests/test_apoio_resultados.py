@@ -135,3 +135,33 @@ def test_dashboard_preserva_percentil_zero_sem_converter_intervalos(fabrica):
         assert d['metricas']['percentis_plotaveis']==2
         assert all(r['alertas'] for r in d['linhas'])  # situação atual ainda exige conferência.
         assert not any('média' in x['texto'] for x in d['sugestoes'])
+
+
+@pytest.mark.parametrize('entrada', ['correcao_documento', 'correcao', 'revisao_documento'])
+def test_padrao_avaliativo_sem_testes_preserva_desenvolvimento_e_fontes(fabrica, entrada):
+    with fabrica.begin() as s:
+        a = fluxo.criar_espaco(s, entrada=entrada)
+        r = av.adicionar_registro(s, a.id, tipo='Outro', data=date.today(), conteudo='Entrevista fictícia para exercício.')
+        campos = dict.fromkeys(['demanda', 'hipotese', 'evidencias', 'divergencias', 'alternativas', 'limites', 'conduta', 'referencia'], 'Exercício fictício para revisão.')
+        desenvolvimento = {c: 'Não se aplica neste exercício sem testagem; análise qualitativa fictícia.' for c, _, _ in apoio.PADRAO_AVALIATIVO}
+        d = apoio.integracao_profissional(s, a.id, **campos, desenvolvimento=desenvolvimento)
+        assert d['fontes_no_momento']['registros'] == [r.id]
+        assert not d['fontes_no_momento']['resultados']
+        id = a.id
+        apoio.salvar(s, id, d, confirmo=True)
+    with fabrica.begin() as s:
+        dash = apoio.dashboard(s, id)
+        salvo = dash['evidencias'][0]
+        assert salvo['desenvolvimento'] == desenvolvimento
+        assert salvo['padrao_avaliativo_versao'] == 1
+        assert len(dash['padrao_avaliativo']) == 5
+        assert 'Síntese integrada em resposta à demanda' in salvo['sintese']
+
+
+@pytest.mark.parametrize('desenvolvimento', [{}, {'analise': 'parcial'}, [], {c: '' for c, _, _ in apoio.PADRAO_AVALIATIVO}])
+def test_desenvolvimento_recusa_estrutura_incompleta(fabrica, desenvolvimento):
+    with fabrica.begin() as s:
+        a = fluxo.criar_espaco(s, entrada='correcao')
+        campos = dict.fromkeys(['demanda', 'hipotese', 'evidencias', 'divergencias', 'alternativas', 'limites', 'conduta', 'referencia'], 'Exercício fictício.')
+        with pytest.raises(catalogo.ErroValidacao):
+            apoio.integracao_profissional(s, a.id, **campos, desenvolvimento=desenvolvimento)

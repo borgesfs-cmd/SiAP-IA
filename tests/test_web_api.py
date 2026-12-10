@@ -304,6 +304,11 @@ def test_dashboard_calculo_visual_e_integracao_http(client):
     campos=dict.fromkeys(['demanda','hipotese','evidencias','divergencias','alternativas','limites','conduta','referencia'],'Texto autoral fictício.')
     assert client.post(f'/api/core/avaliacoes/{id}/apoio/integracao',json=campos|{'confirmo':True}).status_code==200
     assert len(client.get(f'/api/core/avaliacoes/{id}/dashboard').json()['evidencias'])==3
+    padrao = client.get(f'/api/core/avaliacoes/{id}/dashboard').json()['padrao_avaliativo']
+    desenvolvimento = {x['campo']: 'Dados fictícios; etapa desenvolvida para revisão.' for x in padrao}
+    r = client.post(f'/api/core/avaliacoes/{id}/apoio/integracao', json=campos | {'confirmo': True, 'desenvolvimento': desenvolvimento})
+    assert r.status_code == 200 and r.json()['resultado']['desenvolvimento'] == desenvolvimento
+    assert client.post(f'/api/core/avaliacoes/{id}/apoio/integracao', json=campos | {'confirmo': True, 'desenvolvimento': {}}).status_code == 422
     client.cookies.clear()
     assert client.get(f'/api/core/avaliacoes/{id}/dashboard').status_code==401
 
