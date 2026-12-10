@@ -110,6 +110,32 @@ def restaurar(s: Session, dados: dict) -> dict[str, int]:
         if not iguais(linha, historico.get(linha["id"], {})):
             raise ErroValidacao("Restauração bloqueada: o backup não preserva o histórico SATEPSI atual.")
 
+    # Preservar também os vínculos e as identidades que dão sentido à verificação.
+    vinculos = next(t for t in todas if t.name == "verificacao_finalidades")
+    atuais = {(r["verificacao_id"], r["finalidade_id"])
+              for r in s.execute(select(vinculos)).mappings()}
+    anteriores = {(int(r["verificacao_id"]), int(r["finalidade_id"]))
+                  for r in dados.get(vinculos.name, []) if int(r["verificacao_id"]) in historico}
+    ids_atuais = {r[0] for r in s.execute(select(verificacoes.c.id))}
+    if atuais != {r for r in anteriores if r[0] in ids_atuais}:
+        raise ErroValidacao("Restauração bloqueada: alteração dos vínculos de finalidades SATEPSI.")
+    for nome, campos in (("versoes_instrumento", ("instrumento_id", "nome_versao", "edicao", "editora")),
+                         ("instrumentos", ("nome",)),
+                         ("finalidades", ("nome",))):
+        tabela = next(t for t in todas if t.name == nome)
+        anteriores_id = linhas_por_id(tabela)
+        if nome == "versoes_instrumento":
+            ids = {r[0] for r in s.execute(select(verificacoes.c.versao_id))}
+        elif nome == "instrumentos":
+            versoes = next(t for t in todas if t.name == "versoes_instrumento")
+            ids = {r[0] for r in s.execute(select(versoes.c.instrumento_id)
+                   .where(versoes.c.id.in_(select(verificacoes.c.versao_id))))}
+        else:
+            ids = {r[1] for r in atuais}
+        for linha in s.execute(select(tabela).where(tabela.c.id.in_(ids))).mappings():
+            if not iguais({k: linha[k] for k in campos}, anteriores_id.get(linha["id"], {})):
+                raise ErroValidacao("Restauração bloqueada: mudança de identidade associada ao histórico SATEPSI.")
+
     eventos = linhas_por_id(auditoria)
     existentes = {linha["id"]: linha for linha in s.execute(select(auditoria)).mappings()}
     for chave, linha in existentes.items():
