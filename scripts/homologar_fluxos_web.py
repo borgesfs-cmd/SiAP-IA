@@ -88,7 +88,7 @@ def main():
                     page.locator('#loose-correction [name=referencia]').fill("Referência fictícia de teste")
                     page.locator('#loose-correction button').click()
                     expect(page.get_by_role("status")).to_contain_text("correção salvo")
-                    page.locator('[data-work-tab="documentos"]').click()
+                    page.locator('.work-tabs [data-work-tab="documentos"]').click()
                     page.locator('#import-doc [name=arquivo]').set_input_files(str(p/"revisao.docx"))
                     page.locator('#preview-import').click()
                     expect(page.locator('#import-doc [name=texto]')).to_have_value("Texto fictício para revisão do processo.")
