@@ -12,7 +12,7 @@ iniciar_pagina(
     "Auditoria e backup", "Cópias de segurança, restauração e o registro de tudo o que muda no sistema.", "🛡️",
     ["Em **Fazer backup**, baixe a cópia e guarde-a numa pasta protegida (repita todo mês).",
      "Em **Restaurar**, envie um arquivo de backup para voltar o sistema àquele estado.",
-     "Antes de restaurar, baixe o backup atual — a restauração substitui todos os dados.",
+     "Antes de restaurar, baixe o backup atual — a restauração substitui dados operacionais, mas preserva a auditoria.",
      "Em **Auditoria**, pesquise qualquer ação registrada."],
 )
 
@@ -25,7 +25,7 @@ aba_bkp, aba_rest, aba_aud = st.tabs([":material/download: Fazer backup", ":mate
                                       ":material/history: Auditoria"])
 
 with aba_bkp:
-    st.markdown("Gera um arquivo com **todo o conteúdo** do sistema (avaliações, documentos, verificações e "
+    st.markdown("Gera um arquivo JSON não criptografado com **todo o conteúdo** do sistema (avaliações, documentos, verificações e "
                 "evidências). A chave da API **não** entra no backup.")
     if st.button("Preparar backup", type="primary", icon=":material/inventory_2:"):
         with transacao() as s:
@@ -38,7 +38,7 @@ with aba_bkp:
                    "Imagem de Pasta → criptografia AES-256).")
 
 with aba_rest:
-    st.warning("A restauração **substitui todos os dados atuais** pelos do arquivo. A chave da API é mantida.",
+    st.warning("A restauração substitui dados operacionais, preserva auditoria e chave da API e recusa regressão do histórico SATEPSI.",
                icon=":material/warning:")
     arquivo = st.file_uploader("Arquivo de backup do SIAP-IA (.json)", type=["json"], key="arquivo_restauracao")
     if arquivo is not None:
@@ -48,7 +48,7 @@ with aba_rest:
             st.error(str(erro))
         else:
             cont = backup.resumo(dados)
-            st.success(f"Backup válido, gerado em **{str(dados.get('gerado_em', '—'))[:16].replace('T', ' ')}**.",
+            st.success(f"Formato de backup válido, gerado em **{str(dados.get('gerado_em', '—'))[:16].replace('T', ' ')}**.",
                        icon=":material/task_alt:")
             principais = {"avaliacoes": "Avaliações", "documentos": "Documentos", "instrumentos": "Testes",
                           "verificacoes_satepsi": "Verificações", "conjuntos_dados": "Pesquisas",
@@ -68,7 +68,7 @@ with aba_rest:
             if st.button("Restaurar agora", type="primary", icon=":material/restore:",
                          disabled=confirma.strip().upper() != "RESTAURAR"):
                 executar(lambda s: backup.restaurar(s, dados),
-                         "Backup restaurado com sucesso. Os dados agora correspondem ao arquivo enviado.")
+                         "Dados operacionais restaurados. Auditoria e histórico SATEPSI preservados.")
 
 with aba_aud:
     with transacao() as s:
