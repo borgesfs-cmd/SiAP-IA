@@ -227,3 +227,25 @@ def test_upload_privado_download_e_importacao_em_duas_etapas(client):
     assert imported.status_code == 200 and imported.json()["status"] == "rascunho"
     client.post("/api/core/logout", json={})
     assert client.get(f"/api/core/anexos/{anexo}/arquivo").status_code == 401
+
+
+def test_liberacao_temporaria_sem_senha_e_retorno_ao_acesso_privado(client, monkeypatch):
+    assert client.get("/api/core/bootstrap").status_code == 401
+    monkeypatch.setenv("SYNAPSI_TESTE_ABERTO", "1")
+    r = client.get("/api/core/bootstrap")
+    assert r.status_code == 200 and r.json()["teste_aberto"] is True
+    login = client.post("/api/core/login", json={"senha": "qualquer texto"})
+    assert login.status_code == 200 and "set-cookie" not in login.headers
+    work = client.post("/api/core/espacos", json={"entrada": "correcao"})
+    assert work.status_code == 200
+    id = work.json()["id"]
+    assert client.get(f"/api/core/avaliacoes/{id}").status_code == 200
+    monkeypatch.delenv("SYNAPSI_TESTE_ABERTO")
+    assert client.get(f"/api/core/avaliacoes/{id}").status_code == 401
+    entrar(client)
+    assert client.get(f"/api/core/avaliacoes/{id}").status_code == 200
+
+
+def test_cliente_nao_habilita_modo_publico_por_url_ou_cookie(client):
+    client.cookies.set("SYNAPSI_TESTE_ABERTO", "1")
+    assert client.get("/api/core/bootstrap?SYNAPSI_TESTE_ABERTO=1").status_code == 401

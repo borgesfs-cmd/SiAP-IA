@@ -70,8 +70,13 @@ def main():
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto("https://localhost:8877/operacional")
-                    page.get_by_label("Senha de acesso",exact=True).fill(env["APP_PASSWORD"])
-                    page.get_by_role("button",name="Entrar no espaço de trabalho →",exact=True).click()
+                    if env.get("SYNAPSI_TESTE_ABERTO") == "1":
+                        expect(page.locator("#test-banner")).to_be_visible()
+                        expect(page.get_by_label("Senha de acesso",exact=True)).to_have_count(0)
+                        expect(page.locator("#logout")).to_be_hidden()
+                    else:
+                        page.get_by_label("Senha de acesso",exact=True).fill(env["APP_PASSWORD"])
+                        page.get_by_role("button",name="Entrar no espaço de trabalho →",exact=True).click()
                     expect(page.get_by_role("heading",name="Mais ciência. Menos complexidade.")).to_be_visible()
                     page.locator('[data-start-mode="correcao"]').first.click()
                     page.locator("#quick-work button").click()

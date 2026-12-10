@@ -1,7 +1,7 @@
 name: Fluxos web
 on:
   push:
-    branches: [main, feat/finalidades-documentos-anexos]
+    branches: [main, feat/finalidades-documentos-anexos, feat/acesso-aberto-testes]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -17,6 +17,9 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt playwright uvicorn
       - run: python -m playwright install --with-deps chromium
       - run: python -m scripts.homologar_fluxos_web
+      - run: python -m scripts.homologar_fluxos_web
+        env:
+          SYNAPSI_TESTE_ABERTO: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

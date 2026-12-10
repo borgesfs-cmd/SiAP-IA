@@ -35,6 +35,11 @@ MAX_BODY = 4 * 1024 * 1024
 app = FastAPI(title="Synapsi", docs_url=None, redoc_url=None, openapi_url=None)
 
 
+def teste_aberto():
+    """Liberação temporária explícita no servidor; o padrão continua sendo privado."""
+    return os.environ.get("SYNAPSI_TESTE_ABERTO") == "1"
+
+
 def segredo():
     value = os.environ.get("APP_PASSWORD", "")
     if len(value) < 16:
@@ -52,6 +57,8 @@ def novo_token():
 
 
 def autenticar(request):
+    if teste_aberto():
+        return
     token = request.cookies.get(COOKIE, "")
     try:
         expires, nonce, signature = token.split(".")
@@ -201,6 +208,9 @@ def health():
 
 @app.post(PREFIX + "/login")
 async def login(request: Request):
+    if teste_aberto():
+        # Visitantes de teste não recebem uma sessão que sobreviva ao fim da liberação.
+        return JSONResponse({"autenticado": False, "teste_aberto": True})
     body = await dados(request, ["senha"], ["senha"])
     senha = body["senha"]
     if not isinstance(senha, str) or len(senha) > 512 or not hmac.compare_digest(senha.encode(), segredo()):
@@ -220,7 +230,7 @@ def logout():
 @app.get(PREFIX + "/bootstrap")
 def bootstrap():
     with transacao() as s:
-        return {"sistema": "Synapsi", "revisao_banco": s.info["revisao_banco"], "persistencia": "PostgreSQL" if s.bind.dialect.name == "postgresql" else "SQLite de testes",
+        return {"sistema": "Synapsi", "teste_aberto": teste_aberto(), "revisao_banco": s.info["revisao_banco"], "persistencia": "PostgreSQL" if s.bind.dialect.name == "postgresql" else "SQLite de testes",
                 "finalidades": [campos(f, "id nome descricao") for f in finalidades.listar_finalidades(s, True)],
                 "faixas": av.FAIXAS_ETARIAS, "escolaridades": av.ESCOLARIDADES,
                 "tipos_registro": av.TIPOS_REGISTRO, "modalidades": av.MODALIDADES,
