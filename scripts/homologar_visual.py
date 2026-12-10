@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "artifacts" / "visual"
 OUT.mkdir(parents=True, exist_ok=True)
 with TemporaryDirectory(prefix="synapsi-visual-") as tmp:
-    env = dict(os.environ, DATABASE_URL="sqlite:///" + str(Path(tmp)/"main.db"),
+    env = dict(os.environ, SIAP_AMBIENTE="teste", APP_PASSWORD="senha-sintetica-homologacao", DATABASE_URL="sqlite:///" + str(Path(tmp)/"main.db"),
                OFICINA_SQLITE_PATH=str(Path(tmp)/"oficina.db"))
     for k in ("OFICINA_DATABASE_URL", "OFICINA_EXIGIR_REMOTO"):
         env.pop(k, None)
@@ -34,6 +34,8 @@ with TemporaryDirectory(prefix="synapsi-visual-") as tmp:
                 browser=p.chromium.launch()
                 page=browser.new_page(viewport={"width":1440,"height":900})
                 page.goto("http://127.0.0.1:8765/")
+                page.get_by_label("Senha de acesso",exact=True).fill("senha-sintetica-homologacao")
+                page.get_by_role("button",name="Entrar",exact=True).click()
                 expect(page.get_by_role("heading",name="Área de trabalho",exact=True)).to_be_visible(timeout=60000)
                 expect(page.get_by_role("button",name="Nova sessão individual")).to_be_visible()
                 expect(page.get_by_role("button",name="Nova sessão coletiva")).to_be_visible()

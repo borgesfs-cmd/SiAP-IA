@@ -154,3 +154,24 @@ def test_pesquisa_importa_calcula_e_bloqueia_identificadores(client):
     r = client.post("/api/core/pesquisa", json={"nome": "Identificadores", "nome_arquivo": "ficticio.csv",
         "arquivo_base64": base64.b64encode(bad).decode()})
     assert r.status_code == 422
+
+
+def test_catalogo_e_verificacao_por_finalidade(client):
+    entrar(client)
+    r = client.post("/api/core/catalogo", json={"nome": "Instrumento fictício para contrato HTTP",
+        "categoria": "Outros", "nome_versao": "Versão fictícia"})
+    assert r.status_code == 200
+    item = next(x for x in client.get("/api/core/catalogo").json() if "contrato HTTP" in x["instrumento"])
+    assert item["situacao"]["liberado"] is False
+    b = client.get("/api/core/bootstrap").json()
+    body = {"status": "favoravel", "data_consulta": date.today().isoformat(), "fonte": "Fonte fictícia de teste",
+        "validade_dias": 30, "abrange_todas_finalidades": False, "finalidades_ids": [b["finalidades"][0]["id"]]}
+    endpoint = f'/api/core/catalogo/{item["versao_id"]}/verificacoes'
+    assert client.post(endpoint, json=body).status_code == 422
+    body.update(arquivo_base64=base64.b64encode(b"evidencia estritamente ficticia").decode(),
+                evidencia_nome="teste.pdf", evidencia_tipo="application/pdf")
+    assert client.post(endpoint, json=body).status_code == 200
+    id = criar(client)
+    r = client.get(f"/api/core/avaliacoes/{id}")
+    option = next(v for v in r.json()["opcoes"] if v["versao_id"] == item["versao_id"])
+    assert option["situacao"]["liberado"] is True

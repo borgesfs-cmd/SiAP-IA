@@ -23,6 +23,10 @@ O inventário inicial (14 testes / 15 versões) entra como **não verificado**, 
 
 > O sistema não armazena identificação direta de pessoas avaliadas e não substitui o julgamento profissional.
 
+## Integração web — 10/12/2026
+
+Repositório oficial: [borgesfs-cmd/Synapsi](https://github.com/borgesfs-cmd/Synapsi). A interface web privada passa a chamar o núcleo Python existente e o mesmo PostgreSQL do Streamlit. Avaliações, baterias, aplicação/resultados, documentos, catálogo/SATEPSI, perfil, auditoria e análises de pesquisa estão conectados. Veja [arquitetura, validação e funcionalidades ainda mantidas no Streamlit](docs/INTEGRACAO_WEB.md).
+
 ## Como usar
 O sistema roda na nuvem e é acessado pelo navegador (não precisa instalar nada no Mac).
 Siga **[docs/IMPLANTACAO.md](docs/IMPLANTACAO.md)** para colocá-lo no ar (≈20 minutos, gratuito).

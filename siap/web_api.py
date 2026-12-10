@@ -114,18 +114,18 @@ async def dados(request, permitidos, obrigatorios=()):
     if not isinstance(body, dict) or set(body) - set(permitidos) or set(obrigatorios) - set(body):
         raise HTTPException(422, "Campos inválidos ou obrigatórios ausentes.")
     for key, value in body.items():
-        if key in {"finalidade_id", "versao_id", "anterior_id", "idade", "n_fatores"}:
+        if key in {"finalidade_id", "versao_id", "anterior_id", "idade", "n_fatores", "validade_dias"}:
             if value is None and key in {"idade", "anterior_id"}:
                 continue
             if type(value) is not int or value < (0 if key == "idade" else 1):
                 raise HTTPException(422, "Identificador ou idade inválidos.")
-        elif key == "versoes_ids":
+        elif key in {"versoes_ids", "finalidades_ids"}:
             if not isinstance(value, list) or len(value) > 500 or any(type(i) is not int or i < 1 for i in value):
                 raise HTTPException(422, "Seleção de versões inválida.")
         elif key == "colunas":
             if not isinstance(value, list) or not value or len(value) > 40 or len(set(map(str, value))) != len(value) or any(not isinstance(v, str) or len(v) > 200 for v in value):
                 raise HTTPException(422, "Seleção de colunas inválida.")
-        elif key in {"confirmo_revisao_e_autoria", "aceite"}:
+        elif key in {"confirmo_revisao_e_autoria", "aceite", "abrange_todas_finalidades"}:
             if type(value) is not bool:
                 raise HTTPException(422, "Confirmação inválida.")
         elif key == "secoes":
@@ -223,6 +223,7 @@ def bootstrap():
                 "finalidades": [campos(f, "id nome descricao") for f in finalidades.listar_finalidades(s, True)],
                 "faixas": av.FAIXAS_ETARIAS, "escolaridades": av.ESCOLARIDADES,
                 "tipos_registro": av.TIPOS_REGISTRO, "modalidades": av.MODALIDADES,
+                "categorias": catalogo.CATEGORIAS,
                 "tipos_documento": [{"tipo": m.tipo, "titulo": m.titulo} for m in dc.MODELOS.values()]}
 
 
@@ -230,6 +231,36 @@ def bootstrap():
 def catalogo_get():
     with transacao() as s:
         return serializar(catalogo.listar_catalogo(s))
+
+
+@app.post(PREFIX + "/catalogo")
+async def catalogo_post(request: Request):
+    body = await dados(request, ["nome", "sigla", "categoria", "construto", "nome_versao"], ["nome", "categoria", "nome_versao"])
+    version = body.pop("nome_versao")
+    if not version.strip():
+        raise HTTPException(422, "Informe a versão do instrumento.")
+    with transacao() as s:
+        instrument = catalogo.criar_instrumento(s, **body, versoes=[version])
+        return {"id": instrument.id}
+
+
+@app.post(PREFIX + "/catalogo/{id}/verificacoes")
+async def verificacao_post(id: int, request: Request):
+    body = await dados(request, ["status", "data_consulta", "fonte", "validade_dias", "condicoes",
+        "abrange_todas_finalidades", "finalidades_ids", "arquivo_base64", "evidencia_nome", "evidencia_tipo"],
+        ["status", "data_consulta", "fonte", "validade_dias", "abrange_todas_finalidades", "finalidades_ids"])
+    body["data_consulta"] = date.fromisoformat(body["data_consulta"])
+    encoded = body.pop("arquivo_base64", "")
+    if encoded:
+        try:
+            body["evidencia"] = base64.b64decode(encoded, validate=True)
+        except ValueError:
+            raise HTTPException(422, "Arquivo de evidência inválido.")
+        if len(body["evidencia"]) > 1000000:
+            raise HTTPException(413, "A evidência deve ter até 1 MB nesta interface.")
+    with transacao() as s:
+        v = catalogo.registrar_verificacao(s, id, **body)
+        return {"id": v.id, "status": v.status}
 
 
 @app.get(PREFIX + "/avaliacoes")
