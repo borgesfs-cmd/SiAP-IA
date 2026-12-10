@@ -16,17 +16,25 @@ def banco_isolado(monkeypatch, url_banco):
     monkeypatch.chdir(RAIZ)
 
 
+def autenticar(at):
+    at.secrets["APP_PASSWORD"] = "segredo-teste"
+    at.run()
+    at.text_input[0].input("segredo-teste")
+    at.button[0].click().run()
+
+
 @pytest.mark.parametrize("pagina", PAGINAS)
 def test_pagina_abre_pela_navegacao(pagina):
     at = AppTest.from_file(str(RAIZ / "app.py"), default_timeout=30)
-    at.run()
+    autenticar(at)
     at.switch_page(pagina).run()
     assert not at.exception, at.exception
+    assert not any("Acesso bloqueado" in e.value for e in at.error)
 
 
 def test_panorama_mostra_inventario_bloqueado():
     at = AppTest.from_file(str(RAIZ / "app.py"), default_timeout=30)
-    at.run()
+    autenticar(at)
     metricas = {m.label: m.value for m in at.metric}
     assert metricas["Testes no catálogo"] == "15"  # 14 testes, 15 versões
     assert metricas["Testes elegíveis"] == "0"
@@ -48,6 +56,6 @@ def test_senha_protege_quando_configurada():
 def test_url_invalida_mostra_erro_amigavel(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://...copiado do Neon...?sslmode=require")
     at = AppTest.from_file(str(RAIZ / "app.py"), default_timeout=30)
-    at.run()
+    autenticar(at)
     assert not at.exception
     assert "Banco de dados não configurado" in at.error[0].value
