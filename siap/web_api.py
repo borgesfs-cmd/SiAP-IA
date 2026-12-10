@@ -30,6 +30,8 @@ from .models import Avaliacao, DocumentoPsicologico, RegistroAuditoria
 
 PREFIX = "/api/core"
 COOKIE = "__Host-synapsi"
+COOKIE_KB = "__Host-synapsi-kb"
+TTL_KB = 60 * 60
 TTL = 8 * 60 * 60
 MAX_BODY = 4 * 1024 * 1024
 app = FastAPI(title="Synapsi", docs_url=None, redoc_url=None, openapi_url=None)
@@ -122,7 +124,7 @@ async def dados(request, permitidos, obrigatorios=()):
     if not isinstance(body, dict) or set(body) - set(permitidos) or set(obrigatorios) - set(body):
         raise HTTPException(422, "Campos inválidos ou obrigatórios ausentes.")
     for key, value in body.items():
-        if key in {"finalidade_id", "versao_id", "anterior_id", "idade", "n_fatores", "validade_dias", "aplicacao_id", "limiar"}:
+        if key in {"finalidade_id", "versao_id", "anterior_id", "idade", "n_fatores", "validade_dias", "aplicacao_id", "limiar", "avaliacao_id"}:
             if value is None and key in {"idade", "anterior_id", "aplicacao_id"}:
                 continue
             if type(value) is not int or value < (0 if key == "idade" else 1):
@@ -138,7 +140,7 @@ async def dados(request, permitidos, obrigatorios=()):
                 not isinstance(v, dict) or set(v) != {"anexo_id", "papel"} or type(v["anexo_id"]) is not int or v["anexo_id"] < 1 or
                 not isinstance(v["papel"], str) or len(v["papel"]) > 20 for v in value):
                 raise HTTPException(422, "Confira a seleção dos desenhos.")
-        elif key in {"confirmo_revisao_e_autoria", "aceite", "abrange_todas_finalidades", "confirmo_sem_identificadores", "salvar", "confirmo"}:
+        elif key in {"confirmo_revisao_e_autoria", "aceite", "abrange_todas_finalidades", "confirmo_sem_identificadores", "salvar", "confirmo", "confirmo_sinteticos", "autorizo_envio", "habilitar"}:
             if type(value) is not bool:
                 raise HTTPException(422, "Confirmação inválida.")
         elif key == "secoes":
@@ -179,7 +181,7 @@ async def proteger(request: Request, call_next):
             body = await request.body()
             if len(body) > MAX_BODY:
                 raise HTTPException(413, "Arquivo ou formulário muito grande (máximo 4 MB no envio).")
-        if request.url.path not in {PREFIX + "/login", PREFIX + "/health"}:
+        if request.url.path not in {PREFIX + "/login", PREFIX + "/health", PREFIX + "/conhecimento/entrar", PREFIX + "/conhecimento/sair"}:
             autenticar(request)
         response = await call_next(request)
     except HTTPException as e:
@@ -229,6 +231,7 @@ async def login(request: Request):
 def logout():
     response = JSONResponse({"autenticado": False})
     response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+    response.delete_cookie(COOKIE_KB, secure=True, httponly=True, samesite="strict", path="/")
     return response
 
 
@@ -624,3 +627,86 @@ async def apoio_integracao(id: int, request: Request):
         resultado = apoio.integracao_profissional(s, id, **body)
         registro = apoio.salvar(s, id, resultado, confirmo=confirmado)
         return {'resultado': resultado, 'registro_id': registro.id}
+
+
+def autenticar_acervo(request):
+    """Audiência própria. A liberação de testes jamais libera o conteúdo privado."""
+    token=request.cookies.get(COOKIE_KB,'')
+    try:
+        expires,nonce,signature=token.split('.')
+        body=f'kb.{expires}.{nonce}'
+        valid=len(nonce)==48 and int(time.time()) < int(expires) <= int(time.time())+TTL_KB+5
+        valid=valid and hmac.compare_digest(signature,assinar(body))
+    except (ValueError,TypeError):
+        valid=False
+    if not valid:
+        raise HTTPException(401,'Entre na área privada do acervo para consultar as fontes.')
+
+
+@app.post(PREFIX+'/conhecimento/entrar')
+async def conhecimento_entrar(request: Request):
+    body=await dados(request,['senha'],['senha'])
+    if len(body['senha'])>512 or not hmac.compare_digest(body['senha'].encode(),segredo()):
+        raise HTTPException(401,'Senha inválida para o acervo privado.')
+    expires,nonce=int(time.time())+TTL_KB,secrets.token_hex(24)
+    signature=assinar(f'kb.{expires}.{nonce}')
+    response=JSONResponse({'acervo_autenticado':True})
+    response.set_cookie(COOKIE_KB,f'{expires}.{nonce}.{signature}',max_age=TTL_KB,secure=True,httponly=True,samesite='strict',path='/')
+    return response
+
+
+@app.post(PREFIX+'/conhecimento/sair')
+def conhecimento_sair():
+    response=JSONResponse({'acervo_autenticado':False})
+    response.delete_cookie(COOKIE_KB,secure=True,httponly=True,samesite='strict',path='/')
+    return response
+
+
+@app.get(PREFIX+'/conhecimento/status')
+def conhecimento_status(request: Request):
+    autenticar_acervo(request)
+    from . import consultoria_acervo as ca, ia
+    with transacao() as s:
+        disponivel,motivo=ia.situacao(s)
+    try:
+        fichas=[f for r in ca.ler_fontes() if (f:=ca.ficha_valida(r))]
+    except ValueError:
+        return {'conectado':False,'fichas_revisadas':0,'dominios':ca.DOMINIOS,
+                'gerativo_disponivel':False,'motivo_ia':'Conecte primeiro o acervo privado.'}
+    return {'conectado':True,'fichas_revisadas':len(fichas),'dominios':ca.DOMINIOS,
+            'gerativo_disponivel':disponivel,'motivo_ia':motivo,
+            'aviso':'Revisão editorial/metodológica não é homologação clínica; fontes pendentes e arquivos originais não são consultados.'}
+
+
+@app.post(PREFIX+'/conhecimento/consultar')
+async def conhecimento_consultar(request: Request):
+    autenticar_acervo(request)
+    from . import consultoria_acervo as ca
+    body=await dados(request,['avaliacao_id','pergunta','dominio','modo','confirmo_sinteticos','autorizo_envio'],
+                     ['avaliacao_id','pergunta','dominio','confirmo_sinteticos'])
+    id=body.pop('avaliacao_id')
+    with transacao() as s:
+        return ca.consultar(s,id,**body)
+
+
+@app.post(PREFIX+'/conhecimento/ia/configurar')
+async def conhecimento_ia_configurar(request: Request):
+    autenticar_acervo(request)
+    from . import ia, segredos
+    body=await dados(request,['chave_api','habilitar','confirmo_sinteticos','autorizo_envio'],['habilitar'])
+    if type(body['habilitar']) is not bool:
+        raise HTTPException(422,'Informe se deseja habilitar a síntese generativa.')
+    with transacao() as s:
+        if body['habilitar']:
+            if body.get('confirmo_sinteticos') is not True or body.get('autorizo_envio') is not True:
+                raise HTTPException(422,'Confirme os dados fictícios e o consentimento para uso da API externa.')
+            chave=body.get('chave_api','').strip()
+            if chave:
+                if not 20 <= len(chave) <= 512:
+                    raise HTTPException(422,'Confira a chave da API; ela não será exibida nem incluída nos registros.')
+                ia.testar_chave(chave)
+                segredos.salvar(s,segredos.CHAVE_ANTHROPIC,chave)
+            if not ia.chave_api(s):
+                raise HTTPException(422,'Configure uma chave válida da API do Claude para habilitar a síntese generativa.')
+        ia.definir_consentimento(s,body['habilitar'])
+    return {'habilitada':body['habilitar'],'chave_exibida':False}

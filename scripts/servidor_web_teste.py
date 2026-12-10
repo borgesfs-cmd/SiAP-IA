@@ -8,6 +8,10 @@ from siap.web_api import app as api_app
 
 if os.environ.get("SIAP_AMBIENTE") != "teste":
     raise RuntimeError("Servidor permitido apenas no ambiente de teste.")
+if os.environ.get("SYNAPSI_KB_FIXTURE") == "1":
+    from siap import consultoria_acervo
+    from tests.test_consultoria_acervo import fonte
+    consultoria_acervo.ler_fontes = lambda: [fonte()]
 ROOT = Path(__file__).resolve().parent.parent
 public_app = FastAPI()
 

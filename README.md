@@ -31,6 +31,10 @@ Repositório oficial: [borgesfs-cmd/Synapsi](https://github.com/borgesfs-cmd/Syn
 
 A interface web inclui dashboard por trabalho, filtros, percentis transcritos, cálculo aritmético com regra informada, descrição visual de desenhos e integração profissional. Veja [limites e validação](docs/DASHBOARD_E_APOIO.md) e a [matriz de competências e habilidades](docs/COMPETENCIAS_E_HABILIDADES.md). A matriz distingue recursos entregues de habilidades ainda em desenvolvimento.
 
+## Consultoria fundamentada ao acervo privado
+
+A consulta por trabalho recupera fichas metodológicas revisadas com referência, localizador, versão/hash e limites. Exige uma sessão privada própria, mesmo com a demonstração aberta. O modo documental não chama IA; a síntese generativa opcional exige chave e consentimento. Veja [funcionamento e validação](docs/CONSULTORIA_FUNDAMENTADA.md).
+
 ## Como usar
 O sistema roda na nuvem e é acessado pelo navegador (não precisa instalar nada no Mac).
 Siga **[docs/IMPLANTACAO.md](docs/IMPLANTACAO.md)** para colocá-lo no ar (≈20 minutos, gratuito).
