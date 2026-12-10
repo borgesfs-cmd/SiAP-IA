@@ -3,7 +3,7 @@
 Segurança:
 - Valida formato, versão e tabelas ANTES de apagar qualquer coisa; tudo ocorre numa única transação
   (se algo falhar, nada muda).
-- Substitui TODO o conteúdo do banco pelo do arquivo. A chave da API (segredos_cifrados) não está no
+- Restaura os dados operacionais, preserva a auditoria existente e recusa regressão do histórico SATEPSI. A chave da API (segredos_cifrados) não está no
   backup e é preservada.
 - Recomenda-se baixar um backup do estado atual antes de restaurar (a tela faz isso).
 """
@@ -76,7 +76,47 @@ def _converter(coluna, valor):
 def restaurar(s: Session, dados: dict) -> dict[str, int]:
     """Substitui o conteúdo do banco pelo backup. Retorna a contagem restaurada por tabela."""
     validar(dados)
-    tabelas = _tabelas()
+    todas = _tabelas()
+    auditoria = next(t for t in todas if t.name == "auditoria")
+    verificacoes = next(t for t in todas if t.name == "verificacoes_satepsi")
+
+    # Não permitir que uma restauração reverta verificações de conformidade.
+    # A comparação usa os valores convertidos pelo mesmo mecanismo de importação.
+    def linhas_por_id(tabela):
+        linhas = dados.get(tabela.name, [])
+        resultado = {}
+        for registro in linhas:
+            if not isinstance(registro, dict) or "id" not in registro:
+                raise ErroValidacao("Registro de histórico inválido no backup.")
+            chave = int(registro["id"])
+            if chave in resultado:
+                raise ErroValidacao("Identificador duplicado no histórico do backup.")
+            resultado[chave] = {c.name: _converter(c, registro[c.name])
+                               for c in tabela.columns if c.name in registro}
+        return resultado
+
+    def canonico(valor):
+        if isinstance(valor, datetime):
+            from datetime import timezone
+            return valor.replace(tzinfo=timezone.utc) if valor.tzinfo is None else valor.astimezone(timezone.utc)
+        return valor
+
+    def iguais(atual, anterior):
+        return all(c in anterior and canonico(v) == canonico(anterior[c])
+                   for c, v in atual.items())
+
+    historico = linhas_por_id(verificacoes)
+    for linha in s.execute(select(verificacoes)).mappings():
+        if not iguais(linha, historico.get(linha["id"], {})):
+            raise ErroValidacao("Restauração bloqueada: o backup não preserva o histórico SATEPSI atual.")
+
+    eventos = linhas_por_id(auditoria)
+    existentes = {linha["id"]: linha for linha in s.execute(select(auditoria)).mappings()}
+    for chave, linha in existentes.items():
+        if chave in eventos and not iguais(linha, eventos[chave]):
+            raise ErroValidacao("Restauração bloqueada: conflito no histórico de auditoria.")
+    novos_eventos = [linha for chave, linha in eventos.items() if chave not in existentes]
+    tabelas = [t for t in todas if t.name != "auditoria"]
     for tabela in reversed(tabelas):
         s.execute(delete(tabela))
     contagem = {}
@@ -87,9 +127,12 @@ def restaurar(s: Session, dados: dict) -> dict[str, int]:
         if linhas:
             s.execute(insert(tabela), linhas)
         contagem[tabela.name] = len(linhas)
+    if novos_eventos:
+        s.execute(insert(auditoria), novos_eventos)
+    contagem["auditoria"] = len(existentes) + len(novos_eventos)
     s.flush()
     if s.bind.dialect.name == "postgresql":  # ajusta as sequências dos ids
-        for tabela in tabelas:
+        for tabela in todas:
             pk = list(tabela.primary_key.columns)
             if len(pk) == 1 and isinstance(pk[0].type, Integer) and pk[0].autoincrement in (True, "auto"):
                 maximo = s.scalar(select(func.max(pk[0]))) or 0
