@@ -28,7 +28,7 @@ st.navigation({
     ],
     "Análises": [
         st.Page("paginas/paineis.py", title="Painéis", icon=":material/monitoring:"),
-        st.Page("paginas/pesquisa.py", title="Pesquisa (estatística)", icon=":material/query_stats:"),
+        st.Page("paginas/pesquisa.py", title="Psicometria e estatística", icon=":material/query_stats:"),
     ],
     "Inteligência artificial": [
         st.Page("paginas/consultor_ia.py", title="Consultor IA", icon=":material/auto_awesome:"),
