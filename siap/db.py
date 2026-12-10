@@ -16,16 +16,35 @@ PASTA_MIGRACOES = Path(__file__).resolve().parent / "migracoes"
 SQLITE_PADRAO = "sqlite:///data/siap.db"
 
 
+def configuracao(nome: str) -> str | None:
+    valor = os.environ.get(nome)
+    if valor is not None:
+        return valor
+    try:
+        import streamlit as st
+        return st.secrets.get(nome)
+    except Exception:
+        return None
+
+
+def ambiente() -> str:
+    modo = (configuracao("SIAP_AMBIENTE") or "producao").strip().lower()
+    if modo not in {"producao", "desenvolvimento", "teste"}:
+        raise ConfiguracaoBancoInvalida("SIAP_AMBIENTE inválido.")
+    return modo
+
+
 def database_url() -> str:
     """Ordem: variável de ambiente DATABASE_URL → secrets do Streamlit → SQLite local."""
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        try:
-            import streamlit as st
-
-            url = st.secrets.get("DATABASE_URL")
-        except Exception:  # sem secrets.toml: segue para o padrão
-            url = None
+    url = configuracao("DATABASE_URL")
+    if ambiente() == "producao":
+        if not url or not url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
+            raise ConfiguracaoBancoInvalida("Produção exige DATABASE_URL PostgreSQL explícita.")
+        url = normalizar_url(url)
+        validar_url(url)
+        if make_url(url).query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
+            raise ConfiguracaoBancoInvalida("Produção exige conexão PostgreSQL com TLS.")
+        return url
     return normalizar_url(url or SQLITE_PADRAO)
 
 
