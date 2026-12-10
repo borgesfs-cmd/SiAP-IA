@@ -116,6 +116,9 @@ def chave_api(s: Session) -> str | None:
 
 def situacao(s: Session) -> tuple[bool, str]:
     """(disponível, motivo)."""
+    from .db import ambiente, configuracao
+    if ambiente() == "producao" and configuracao("SIAP_IA_EXTERNA") != "somente_sinteticos":
+        return False, "IA externa bloqueada em produção até revisão de privacidade. Use apenas dados sintéticos."
     perfil = obter_perfil(s)
     if not perfil.ia_habilitada:
         return False, "O consultor IA está desligado. Ative-o na página Consultor IA, após ler o termo."

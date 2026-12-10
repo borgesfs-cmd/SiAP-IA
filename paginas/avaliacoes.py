@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from siap import avaliacoes as av
-from siap import catalogo, finalidades, satepsi
+from siap import catalogo, finalidades, satepsi, fluxo
 from siap.models import Avaliacao
 from siap import documentos as dc
 from siap import registro_documental, render
@@ -117,10 +117,12 @@ with transacao() as s:
                              editado=r.editado_em is not None) for r in ap.resultados],
         ))
     opcoes = av.opcoes_de_versao(s, avaliacao_id)
-    n_documentos = len(dc.listar_documentos(s, avaliacao_id))
+    estados_documentos = [d.status for d in dc.listar_documentos(s, avaliacao_id)]
+    n_documentos = len(estados_documentos)
 
 em_andamento = dados["status"] == av.EM_ANDAMENTO
-tem_resultados = any(ap["resultados"] for ap in aplicacoes)
+progresso = fluxo.calcular(dados["demanda"], registros, [ap["resultados"] for ap in aplicacoes], estados_documentos)
+tem_resultados = progresso.resultados_completos
 
 idade_txt = f" · {dados['idade']} anos" if dados["idade"] is not None else ""
 with st.container(border=True):
@@ -135,7 +137,10 @@ with st.container(border=True):
     with acoes:
         b1, b2 = st.columns(2)
         if em_andamento:
-            if b1.button("Concluir", icon=":material/task_alt:", type="primary", use_container_width=True):
+            confirmar = True
+            if progresso.pendencias:
+                confirmar = st.checkbox("Reconheço as pendências administrativas", key=f"conf_pend_{avaliacao_id}")
+            if b1.button("Concluir", disabled=not confirmar, icon=":material/task_alt:", type="primary", use_container_width=True):
                 executar(lambda s: av.alterar_status(s, avaliacao_id, av.CONCLUIDA), "Avaliação concluída.")
             if b2.button("Cancelar", icon=":material/block:", use_container_width=True):
                 executar(lambda s: av.alterar_status(s, avaliacao_id, av.CANCELADA), "Avaliação cancelada.")
@@ -161,14 +166,17 @@ with st.container(border=True):
                            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                            on_click=_baixou, args=("docx",))
 
-    etapa = ("Dados" if not dados["demanda"] else "Entrevistas" if not registros else
-             "Instrumentos" if not tem_resultados else "Documento" if not n_documentos else "")
+    etapa = ("Dados" if not progresso.demanda else "Entrevistas" if not registros else
+             "Instrumentos" if not tem_resultados else "Documento" if not progresso.documentos_completos else "")
     passos([
-        ("1 · Dados e demanda", "ok" if dados["demanda"] else "atual" if etapa == "Dados" else ""),
+        ("1 · Dados e demanda", "ok" if progresso.demanda else "atual" if etapa == "Dados" else ""),
         (f"2 · Entrevistas ({len(registros)})", "ok" if registros else "atual" if etapa == "Entrevistas" else ""),
-        (f"3 · Instrumentos ({len(aplicacoes)})", "ok" if tem_resultados else "atual" if etapa == "Instrumentos" else ""),
-        (f"4 · Documento ({n_documentos})", "ok" if n_documentos else "atual" if etapa == "Documento" else ""),
+        (f"3 · Resultados ({progresso.aplicacoes_com_resultados}/{progresso.aplicacoes})", "ok" if tem_resultados else "atual" if etapa == "Instrumentos" else ""),
+        (f"4 · Documentos emitidos ({progresso.documentos_emitidos}/{n_documentos})", "ok" if progresso.documentos_completos else "atual" if etapa == "Documento" else ""),
     ])
+    if progresso.pendencias:
+        st.warning("Pendências administrativas: " + " ".join(progresso.pendencias))
+    st.caption("Indicadores de registro, não de suficiência ou validade da avaliação.")
     if not em_andamento:
         st.info("Avaliação encerrada: os dados estão somente para leitura. Use **Reabrir** para alterar.",
                 icon=":material/lock:")
@@ -184,7 +192,7 @@ with st.container(border=True):
         st.info("**Próximo passo:** elabore o documento psicológico desta avaliação.", icon=":material/lightbulb:")
         st.page_link("paginas/documentos.py", label="Ir para Documentos", icon=":material/arrow_forward:")
     else:
-        st.success("Todas as etapas registradas. Quando terminar, clique em **Concluir**.", icon=":material/task_alt:")
+        st.success("Registros administrativos presentes. Revise a suficiência técnica antes de concluir.", icon=":material/task_alt:")
 
 for ap in aplicacoes:
     if em_andamento and not ap["situacao_agora"].liberado:

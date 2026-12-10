@@ -80,3 +80,26 @@ def test_arquivos_invalidos_sao_recusados_sem_apagar_nada(fabrica, conteudo, tre
         with pytest.raises(catalogo.ErroValidacao, match=trecho):
             backup.ler_arquivo(conteudo)
         assert s.scalar(select(func.count(Finalidade.id))) > 0
+
+
+def test_restaura_sem_apagar_auditoria(fabrica):
+    with fabrica.begin() as s:
+        _popular(s)
+        original = catalogo.exportar_backup(s, registrar=False)
+        catalogo.auditar(s, "evento_posterior", "sistema", None)
+    with fabrica.begin() as s:
+        backup.restaurar(s, original)
+    with fabrica.begin() as s:
+        assert "evento_posterior" in [r.acao for r in catalogo.listar_auditoria(s)]
+
+
+def test_backup_antigo_nao_reverte_satepsi(fabrica):
+    with fabrica.begin() as s:
+        _popular(s)
+        original = catalogo.exportar_backup(s, registrar=False)
+        catalogo.registrar_verificacao(s, 1, status=satepsi.DESFAVORAVEL,
+                                       data_consulta=HOJE, referencia=HOJE)
+    with fabrica.begin() as s:
+        with pytest.raises(catalogo.ErroValidacao, match="histórico SATEPSI"):
+            backup.restaurar(s, original)
+        assert not catalogo.pode_uso_profissional(s, 1, HOJE).liberado

@@ -364,3 +364,29 @@ class TrechoModelo(Base):
     usos: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora_utc)
     atualizado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BateriaPesquisa(Base):
+    """Coleção organizacional de referências do catálogo, com revisões imutáveis."""
+    __tablename__ = "baterias_pesquisa"
+    __table_args__ = (UniqueConstraint("nome_chave", "revisao"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    nome_chave: Mapped[str] = mapped_column(String(240))
+    revisao: Mapped[int] = mapped_column(Integer)
+    descricao: Mapped[str] = mapped_column(Text, default="")
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora_utc)
+
+    itens: Mapped[list[ItemBateriaPesquisa]] = relationship(order_by="ItemBateriaPesquisa.ordem")
+
+
+class ItemBateriaPesquisa(Base):
+    __tablename__ = "itens_bateria_pesquisa"
+    __table_args__ = (UniqueConstraint("bateria_id", "versao_id"), UniqueConstraint("bateria_id", "ordem"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bateria_id: Mapped[int] = mapped_column(ForeignKey("baterias_pesquisa.id"))
+    versao_id: Mapped[int] = mapped_column(ForeignKey("versoes_instrumento.id"))
+    ordem: Mapped[int] = mapped_column(Integer)
+    versao: Mapped[VersaoInstrumento] = relationship()

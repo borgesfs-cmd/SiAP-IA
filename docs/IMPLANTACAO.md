@@ -11,7 +11,7 @@ Navegador (Mac, celular)  →  Streamlit Community Cloud (roda o app, grátis)
 ```
 
 Por que dois serviços: o Streamlit Cloud **apaga arquivos locais** quando o app reinicia. Por isso o banco
-precisa ficar fora dele. Sem `DATABASE_URL`, o app usa SQLite e serve só para teste.
+precisa ficar fora dele. Produção é o padrão e exige PostgreSQL com TLS e senha de acesso de pelo menos 16 caracteres. SQLite só em ambiente explicitamente marcado como desenvolvimento ou teste.
 
 > Planos gratuitos e telas dessas plataformas mudam com frequência. Se algum botão tiver outro nome, procure a opção equivalente.
 
@@ -35,12 +35,15 @@ precisa ficar fora dele. Sem `DATABASE_URL`, o app usa SQLite e serve só para t
      ```toml
      DATABASE_URL = "postgresql://...copiado do Neon...?sslmode=require"
      APP_PASSWORD = "uma frase longa só sua"
+     SIAP_AMBIENTE = "producao"
      ```
 4. **Deploy**. A primeira subida leva alguns minutos. O inventário inicial é carregado automaticamente.
 5. Depois de publicado: **Settings → Sharing** → deixe o app **privado** e convide só o seu e-mail.
    Ficam duas camadas de acesso: o login do Streamlit e a senha do app.
 
-## Ativar o Consultor IA (opcional)
+## Consultor IA (opcional; bloqueado por padrão em produção)
+
+Não envie dados clínicos a provedores externos. A opção administrativa `SIAP_IA_EXTERNA = "somente_sinteticos"` destina-se exclusivamente a experimentos com dados sintéticos; não é um detector automático de anonimização. Não habilite para uso clínico sem revisão formal de privacidade.
 1. Crie uma chave em <https://console.anthropic.com> → **API keys**. O uso é cobrado pela Anthropic; defina um limite de gastos no console.
 2. No app, abra **🔑 Chave da API**, cole a chave e clique em **Testar e salvar**. Ela é guardada criptografada com a senha do app (`APP_PASSWORD`), então essa senha precisa estar nos Secrets.
 3. Abra **💡 Consultor IA**, leia o termo, marque a concordância e clique em **Ativar**.
@@ -55,9 +58,12 @@ Se você trocar a `APP_PASSWORD`, a chave salva deixa de abrir: basta colá-la d
 - O app "dorme" após um período sem uso. Ao abrir, clique em *Wake up* e aguarde alguns segundos. Os dados estão no Neon e não se perdem.
 - Faça um **backup mensal** em *Auditoria e backup* e guarde o arquivo numa pasta protegida.
   No Mac: Utilitário de Disco → *Arquivo → Nova Imagem → Imagem de Pasta*, com criptografia AES-256.
-- Atualizações enviadas ao GitHub (branch `main`) são publicadas automaticamente.
+- Atualizações enviadas ao GitHub (branch `main`) são publicadas automaticamente. Trabalhe em branch separada e valide o CI antes de incorporar alterações.
 
 ## 4. Privacidade (lembrete)
 - Não cadastre nome, CPF ou contato de avaliandos: use códigos (`AV-2026-001`). A tabela que liga código à pessoa fica **fora** do sistema, sob sua guarda.
 - Evidências do SATEPSI são capturas de páginas públicas e não contêm dados pessoais.
 - Os planos gratuitos não oferecem contrato de tratamento de dados. Por isso, não use dados identificáveis.
+
+## Restauração segura (PRP ciclo 1)
+O backup JSON não é criptografado. Proteja-o fora do aplicativo. A restauração preserva eventos de auditoria atuais e rejeita backups que alterem ou omitam verificações SATEPSI existentes, seus vínculos e identidades. Backups antigos incompatíveis precisam de recuperação assistida em ambiente isolado. Faça cópia protegida antes de restaurar.

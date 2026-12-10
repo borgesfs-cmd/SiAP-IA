@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import hashlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -10,7 +11,7 @@ import streamlit as st
 
 from . import satepsi
 from .catalogo import FUSO, ErroValidacao
-from .db import ConfiguracaoBancoInvalida, criar_engine, database_url, fabrica_sessoes
+from .db import ConfiguracaoBancoInvalida, criar_engine, database_url, fabrica_sessoes, ambiente, configuracao
 from .finalidades import carregar_finalidades_padrao
 from .inventario import carregar_inventario_inicial
 
@@ -31,10 +32,7 @@ CORES = {
 
 
 def _segredo(chave: str) -> str | None:
-    try:
-        return st.secrets.get(chave)
-    except Exception:
-        return None
+    return configuracao(chave)
 
 
 @st.cache_resource
@@ -171,9 +169,23 @@ def data_br(valor) -> str:
 
 
 def exigir_acesso() -> None:
-    """Se APP_PASSWORD estiver nos secrets, exige a senha antes de mostrar qualquer dado."""
+    """Exige autenticação; ausência de configuração nunca libera o acesso."""
     senha = _segredo("APP_PASSWORD")
-    if not senha or st.session_state.get("_autenticado"):
+    try:
+        modo = ambiente()
+    except ConfiguracaoBancoInvalida:
+        st.error("Configuração de ambiente inválida.")
+        st.stop()
+    if not isinstance(senha, str) or not senha.strip():
+        st.session_state.pop("_autenticado", None)
+        st.error("Acesso bloqueado: configure APP_PASSWORD antes de utilizar o sistema.")
+        st.stop()
+        return
+    if modo == "producao" and (len(senha) < 16 or senha == "troque-por-uma-senha-longa"):
+        st.error("Configure uma senha de acesso forte, com pelo menos 16 caracteres.")
+        st.stop()
+    token = hashlib.sha256(senha.encode()).hexdigest()
+    if st.session_state.get("_autenticado") == token:
         return
     _, centro, _ = st.columns([1, 1.3, 1])
     with centro:
@@ -185,7 +197,7 @@ def exigir_acesso() -> None:
             entrar = st.form_submit_button("Entrar", type="primary", use_container_width=True)
     if entrar:
         if hmac.compare_digest(digitada.encode(), senha.encode()):
-            st.session_state["_autenticado"] = True
+            st.session_state["_autenticado"] = token
             st.rerun()
         st.error("Senha incorreta.")
     st.stop()

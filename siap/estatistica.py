@@ -60,12 +60,13 @@ def verificar_anonimizacao(df: pd.DataFrame) -> None:
     if suspeitas:
         raise ErroValidacao("O arquivo parece conter dados de identificação (colunas: " + ", ".join(suspeitas)
                             + "). Remova-as e use apenas códigos.")
-    for coluna in [c for c in df.columns if not pd.api.types.is_numeric_dtype(df[c])]:
-        amostra = " ".join(df[coluna].dropna().astype(str).head(500))
-        try:
-            av.verificar_sem_identificadores(amostra)
-        except ErroValidacao:
-            raise ErroValidacao(f"A coluna “{coluna}” parece conter CPF, e-mail ou telefone. Anonimize antes de importar.")
+    for coluna in df.columns:
+        # Verifica todos os valores, inclusive colunas numéricas; não concatena células.
+        for valor in df[coluna].dropna():
+            try:
+                av.verificar_sem_identificadores(str(valor))
+            except ErroValidacao:
+                raise ErroValidacao(f"A coluna “{coluna}” parece conter CPF, e-mail ou telefone. Anonimize antes de importar.") from None
 
 
 def colunas_numericas(df: pd.DataFrame) -> list[str]:
@@ -74,10 +75,27 @@ def colunas_numericas(df: pd.DataFrame) -> list[str]:
 
 # ------------------------------------------------------------ descritivas
 
+def qualidade_dados(df: pd.DataFrame, colunas: list[str]) -> pd.DataFrame:
+    """Diagnóstico por variável; não modifica a base original."""
+    linhas = []
+    for coluna in colunas:
+        original = df[coluna]
+        convertido = pd.to_numeric(original, errors="coerce")
+        infinitos = int(np.isinf(convertido.to_numpy(dtype=float, na_value=np.nan)).sum())
+        invalidos = int((original.notna() & convertido.isna()).sum())
+        finitos = convertido.replace([np.inf, -np.inf], np.nan).dropna()
+        linhas.append({"Variável": coluna, "N total": len(original),
+                       "Ausentes": int(original.isna().sum()), "Não numéricos": invalidos,
+                       "Infinitos": infinitos, "N válido": len(finitos),
+                       "Valores distintos": finitos.nunique(),
+                       "Sem variabilidade": finitos.nunique() <= 1})
+    return pd.DataFrame(linhas)
+
+
 def descritivas(df: pd.DataFrame, colunas: list[str]) -> pd.DataFrame:
     linhas = []
     for c in colunas:
-        x = pd.to_numeric(df[c], errors="coerce")
+        x = pd.to_numeric(df[c], errors="coerce").replace([np.inf, -np.inf], np.nan)
         v = x.dropna()
         linhas.append({
             "Variável": c, "N válido": int(v.size), "Ausentes (%)": round(100 * (1 - v.size / len(x)), 1) if len(x) else 0.0,
@@ -99,7 +117,13 @@ def frequencias(df: pd.DataFrame, coluna: str) -> pd.DataFrame:
 def _itens(df: pd.DataFrame, colunas: list[str], minimo: int = 2) -> tuple[pd.DataFrame, list[str]]:
     if len(colunas) < minimo:
         raise ErroValidacao(f"Selecione ao menos {minimo} itens.")
+    if len(set(colunas)) != len(colunas) or any(c not in df.columns for c in colunas):
+        raise ErroValidacao("Selecione itens existentes e distintos.")
     dados = df[colunas].apply(pd.to_numeric, errors="coerce")
+    if (df[colunas].notna() & dados.isna()).any().any():
+        raise ErroValidacao("Há valores não numéricos nos itens selecionados; revise a base.")
+    if np.isinf(dados.to_numpy(dtype=float, na_value=np.nan)).any():
+        raise ErroValidacao("Há valores infinitos nos itens selecionados; revise a base.")
     completo = dados.dropna()
     alertas = []
     excluidos = len(dados) - len(completo)
@@ -117,6 +141,8 @@ def _alfa(x: np.ndarray) -> float:
     k = x.shape[1]
     var_itens = x.var(axis=0, ddof=1).sum()
     var_total = x.sum(axis=1).var(ddof=1)
+    if not np.isfinite(var_total) or var_total <= 0:
+        return float("nan")
     return float(k / (k - 1) * (1 - var_itens / var_total))
 
 
@@ -137,6 +163,8 @@ def precisao(df: pd.DataFrame, colunas: list[str]) -> ResultadoPrecisao:
     x = dados.to_numpy(dtype=float)
     n, k = x.shape
     alfa = _alfa(x)
+    if not np.isfinite(alfa):
+        raise ErroValidacao("Escore total sem variabilidade ou precisão indefinida; examine os itens.")
     # IC 95% de Feldt (1965)
     gl1, gl2 = n - 1, (n - 1) * (k - 1)
     ic = (1 - (1 - alfa) * stats.f.ppf(0.975, gl1, gl2), 1 - (1 - alfa) * stats.f.ppf(0.025, gl1, gl2))
@@ -449,7 +477,9 @@ def afc(df: pd.DataFrame, modelo: dict[str, list[str]]) -> ResultadoAFC:
     n, p = x.shape
     m = len(fatores)
     s = np.cov(x, rowvar=False, ddof=0)
-    _, logdet_s = np.linalg.slogdet(s)
+    sinal_s, logdet_s = np.linalg.slogdet(s)
+    if sinal_s <= 0 or not np.isfinite(logdet_s) or np.linalg.matrix_rank(s) < p:
+        raise ErroValidacao("Matriz de covariâncias singular; revise itens redundantes ou amostra insuficiente.")
     idx_phi = [(a, b) for a in range(m) for b in range(a + 1, m)]
     q = p + len(idx_phi) + p
     gl = p * (p + 1) // 2 - q
@@ -485,8 +515,12 @@ def afc(df: pd.DataFrame, modelo: dict[str, list[str]]) -> ResultadoAFC:
     limites = [(None, None)] * p + [(-0.999, 0.999)] * len(idx_phi) + [(1e-6 * np.diag(s).max(), None)] * p
     res = minimize(objetivo, inicio, jac=True, method="L-BFGS-B", bounds=limites,
                    options={"maxiter": 5000, "ftol": 1e-13, "gtol": 1e-9})
+    if not res.success or not np.isfinite(res.fun) or not np.isfinite(res.x).all():
+        raise ErroValidacao("AFC não convergiu; nenhum resultado será apresentado como estimativa válida.")
     theta = res.x
     lam, phi, psi, sigma = montar(theta)
+    if np.linalg.eigvalsh(phi).min() <= 0 or np.linalg.eigvalsh(sigma).min() <= 0:
+        raise ErroValidacao("AFC produziu matriz não positiva definida; revise o modelo.")
     # orienta cada fator para cargas majoritariamente positivas
     sinais = np.array([1.0 if lam[np.array(dono) == j, j].sum() >= 0 else -1.0 for j in range(m)])
     lam, phi = lam * sinais, phi * np.outer(sinais, sinais)
@@ -547,8 +581,6 @@ def afc(df: pd.DataFrame, modelo: dict[str, list[str]]) -> ResultadoAFC:
     })
     correlacoes = pd.DataFrame(phi, index=fatores, columns=fatores)
 
-    if not res.success:
-        alertas.append(f"A estimação pode não ter convergido ({res.message}). Interprete com cautela.")
     if np.any(psi <= 1.01e-6 * np.diag(s).max()):
         alertas.append("Variância residual no limite inferior (caso Heywood): reveja o modelo.")
     if np.any(np.abs(phi[np.triu_indices(m, 1)]) > 0.95):

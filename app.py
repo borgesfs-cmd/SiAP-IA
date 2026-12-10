@@ -5,14 +5,17 @@ import streamlit as st
 from siap.ui import aplicar_estilo, exigir_acesso
 
 st.set_page_config(page_title="Synapsi", page_icon="static/icone.svg", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")
 aplicar_estilo()
 st.logo("static/logo.svg", size="large", icon_image="static/icone.svg")
 exigir_acesso()
 
 st.navigation({
     "": [
-        st.Page("paginas/inicio.py", title="Início", icon=":material/home:", default=True),
+        st.Page("paginas/inicio.py", title="Área de trabalho", icon=":material/home:", default=True),
+    ],
+    "Organização": [
+        st.Page("paginas/oficina.py", title="Oficina educacional", icon=":material/playlist_add:"),
     ],
     "Atendimento": [
         st.Page("paginas/avaliacoes.py", title="Avaliações", icon=":material/assignment_ind:"),
@@ -21,13 +24,15 @@ st.navigation({
         st.Page("paginas/qualitativo.py", title="Análise qualitativa", icon=":material/format_quote:"),
     ],
     "Testes e conformidade": [
+        st.Page("paginas/baterias.py", title="Baterias", icon=":material/library_books:"),
         st.Page("paginas/catalogo.py", title="Catálogo de testes", icon=":material/menu_book:"),
         st.Page("paginas/verificacao_satepsi.py", title="Verificação SATEPSI", icon=":material/verified:"),
         st.Page("paginas/finalidades.py", title="Finalidades", icon=":material/target:"),
     ],
-    "Análises": [
+    "Laboratório científico": [
+        st.Page("paginas/dashboard_cientifico.py", title="Dashboard científico", icon=":material/analytics:"),
         st.Page("paginas/paineis.py", title="Painéis", icon=":material/monitoring:"),
-        st.Page("paginas/pesquisa.py", title="Pesquisa (estatística)", icon=":material/query_stats:"),
+        st.Page("paginas/pesquisa.py", title="Psicometria e estatística", icon=":material/query_stats:"),
     ],
     "Inteligência artificial": [
         st.Page("paginas/consultor_ia.py", title="Consultor IA", icon=":material/auto_awesome:"),

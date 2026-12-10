@@ -1,0 +1,156 @@
+"""Contratos HTTP: proteção, transação, persistência compartilhada e regras clínicas."""
+from datetime import date
+import json
+import base64
+
+from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy import select
+
+from siap import catalogo, finalidades
+from siap.db import criar_engine, fabrica_sessoes
+from siap.inventario import carregar_inventario_inicial
+from siap.models import Avaliacao, RegistroAuditoria, BateriaPesquisa
+from siap import web_api as web
+
+SENHA = "senha-exclusiva-de-teste-1234"
+
+
+@pytest.fixture
+def client(monkeypatch, url_banco):
+    monkeypatch.setenv("DATABASE_URL", url_banco)
+    monkeypatch.setenv("APP_PASSWORD", SENHA)
+    engine = criar_engine(url_banco)
+    with fabrica_sessoes(engine).begin() as s:
+        finalidades.carregar_finalidades_padrao(s)
+        carregar_inventario_inicial(s)
+    web.fabrica.cache_clear()
+    with TestClient(web.app, base_url="https://testserver") as c:
+        yield c
+    if web.fabrica.cache_info().currsize:
+        web.fabrica().kw["bind"].dispose()
+    web.fabrica.cache_clear()
+    engine.dispose()
+
+
+def entrar(c):
+    r = c.post("/api/core/login", json={"senha": SENHA})
+    assert r.status_code == 200
+    assert all(x in r.headers["set-cookie"].lower() for x in ["httponly", "secure", "samesite=strict"])
+
+
+def criar(c):
+    b = c.get("/api/core/bootstrap").json()
+    r = c.post("/api/core/avaliacoes", json={"finalidade_id": b["finalidades"][0]["id"],
+        "faixa_etaria": "Adulto", "data_inicio": date.today().isoformat(), "demanda": "Demanda fictícia"})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def test_api_fechada_sem_senha_e_cookie(client, monkeypatch):
+    assert client.get("/api/core/health").status_code == 200
+    assert client.get("/api/core/avaliacoes").status_code == 401
+    assert client.post("/api/core/login", json={"senha": "errada"}).status_code == 401
+    monkeypatch.delenv("APP_PASSWORD")
+    assert client.post("/api/core/login", json={"senha": SENHA}).status_code == 503
+
+
+def test_cookie_invalido_e_troca_de_senha_invalidam_sessao(client, monkeypatch):
+    entrar(client)
+    assert client.get("/api/core/bootstrap").status_code == 200
+    monkeypatch.setenv("APP_PASSWORD", SENHA + "-nova")
+    assert client.get("/api/core/bootstrap").status_code == 401
+    client.cookies.clear()
+    client.cookies.set(web.COOKIE, "9999999999.falso.falso")
+    assert client.get("/api/core/avaliacoes").status_code == 401
+
+
+def test_csrf_tipo_de_conteudo_e_corpo_grande(client):
+    assert client.post("/api/core/login", json={"senha": SENHA}, headers={"Origin": "https://hostil.example"}).status_code == 403
+    assert client.post("/api/core/login", content="senha=qualquer").status_code == 415
+    assert client.post("/api/core/login", content=b"x" * (web.MAX_BODY + 1), headers={"Content-Type": "application/json"}).status_code == 413
+
+
+def test_avaliacao_compartilha_banco_e_recusa_identificadores(client):
+    entrar(client)
+    id = criar(client)
+    with web.fabrica().begin() as s:
+        assert s.get(Avaliacao, id).codigo.startswith("AV-")
+        assert s.scalar(select(RegistroAuditoria).where(RegistroAuditoria.acao == "criar_avaliacao"))
+    body = {"tipo": "Entrevista", "data": date.today().isoformat(), "conteudo": "CPF 123.456.789-00"}
+    assert client.post(f"/api/core/avaliacoes/{id}/registros", json=body).status_code == 422
+    body["conteudo"] = "Relato fictício para teste de persistência."
+    assert client.post(f"/api/core/avaliacoes/{id}/registros", json=body).status_code == 200
+    assert len(client.get(f"/api/core/avaliacoes/{id}").json()["registros"]) == 1
+    client.post("/api/core/logout", json={})
+    assert client.get("/api/core/avaliacoes").status_code == 401
+    entrar(client)
+    assert client.get("/api/core/avaliacoes").json()[0]["id"] == id
+
+
+def test_bateria_revisoes_e_bloqueio_satepsi(client):
+    entrar(client)
+    id = criar(client)
+    catalog = client.get("/api/core/catalogo").json()
+    vid = catalog[0]["versao_id"]
+    body = {"nome": "Coleção fictícia", "versoes_ids": [vid]}
+    r = client.post("/api/core/baterias", json=body)
+    assert r.status_code == 200
+    assert client.post("/api/core/baterias", json=body).status_code == 422
+    body["anterior_id"] = r.json()["id"]
+    assert client.post("/api/core/baterias", json=body).json()["revisao"] == 2
+    assert len(client.get("/api/core/baterias").json()) == 2
+    r = client.post(f"/api/core/avaliacoes/{id}/aplicacoes", json={"versao_id": vid,
+        "data_aplicacao": date.today().isoformat(), "modalidade": "Coletiva presencial"})
+    assert r.status_code == 422 and "bloqueado" in r.json()["detail"].lower()
+
+
+@pytest.mark.parametrize("body", [None, [], {"senha": {}}, {"senha": SENHA, "admin": True}])
+def test_entrada_malformada_nao_vira_erro_interno(client, body):
+    r = client.post("/api/core/login", content=json.dumps(body), headers={"Content-Type": "application/json"})
+    assert r.status_code in {400, 422}
+
+
+def test_documento_rascunho_nao_emite_sem_revisao(client):
+    entrar(client)
+    id = criar(client)
+    r = client.post(f"/api/core/avaliacoes/{id}/documentos", json={"tipo": "laudo"})
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    assert doc["status"] == "rascunho"
+    assert client.post(f'/api/core/documentos/{doc["id"]}/emitir', json={}).status_code == 422
+    assert client.post(f'/api/core/documentos/{doc["id"]}/aprovar', json={"confirmo_revisao_e_autoria": "sim"}).status_code == 422
+    assert client.post(f'/api/core/documentos/{doc["id"]}/exportar', json={"formato": "docx", "aceite": False}).status_code == 422
+    download = client.post(f'/api/core/documentos/{doc["id"]}/exportar', json={"formato": "docx", "aceite": True})
+    assert download.status_code == 200 and download.content.startswith(b"PK")
+    assert client.get("/api/core/auditoria").status_code == 200
+
+
+def test_edicao_nao_aceita_secao_de_outro_documento(client):
+    entrar(client)
+    id = criar(client)
+    a = client.post(f"/api/core/avaliacoes/{id}/documentos", json={"tipo": "laudo"}).json()
+    b = client.post(f"/api/core/avaliacoes/{id}/documentos", json={"tipo": "relatorio"}).json()
+    r = client.post(f'/api/core/documentos/{a["id"]}/secoes', json={"secoes": {str(b["secoes"][0]["id"]): "Texto fictício"}})
+    assert r.status_code == 422
+
+
+def test_pesquisa_importa_calcula_e_bloqueia_identificadores(client):
+    entrar(client)
+    content = b"i1,i2\n1,2\n2,4\n3,6\n4,8\n"
+    r = client.post("/api/core/pesquisa", json={"nome": "Ficticio", "nome_arquivo": "ficticio.csv",
+        "arquivo_base64": base64.b64encode(content).decode()})
+    assert r.status_code == 200, r.text
+    id = r.json()["id"]
+    assert client.get(f"/api/core/pesquisa/{id}").json()["colunas"] == ["i1", "i2"]
+    r = client.post(f"/api/core/pesquisa/{id}/analisar", json={"metodo": "descritivas", "colunas": ["i1", "i2"]})
+    assert r.status_code == 200, r.text
+    rows = r.json()["resultado"]
+    assert rows[0]["Média"] == 2.5 and rows[1]["Média"] == 5
+    assert "Python" in r.json()["origem"]
+    r = client.post(f"/api/core/pesquisa/{id}/analisar", json={"metodo": "afe", "colunas": ["i1", "i2"]})
+    assert r.status_code == 422  # matriz singular: não retorna estimativas aparentando validade
+    bad = b"email,i1\nteste@example.com,1\n"
+    r = client.post("/api/core/pesquisa", json={"nome": "Identificadores", "nome_arquivo": "ficticio.csv",
+        "arquivo_base64": base64.b64encode(bad).decode()})
+    assert r.status_code == 422
