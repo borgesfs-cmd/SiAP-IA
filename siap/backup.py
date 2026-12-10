@@ -43,13 +43,24 @@ def validar(dados: dict) -> None:
     if dados.get("versao_formato") not in VERSOES_ACEITAS:
         raise ErroValidacao("Versão de backup não suportada. Gere um backup novo pela versão atual do sistema.")
     faltando = [t.name for t in _tabelas() if t.name not in dados]
-    # tabelas criadas depois do backup podem faltar (ficam vazias); mas o núcleo precisa existir
-    nucleo = {"instrumentos", "versoes_instrumento", "verificacoes_satepsi", "auditoria"}
-    if nucleo & set(faltando):
-        raise ErroValidacao("Backup incompleto: faltam tabelas essenciais (" + ", ".join(sorted(nucleo & set(faltando))) + ").")
+    # Restauração substitutiva: uma tabela ausente nunca equivale a tabela vazia.
+    if faltando:
+        raise ErroValidacao("Backup incompleto: faltam tabelas essenciais (" + ", ".join(sorted(faltando)) + ").")
     for t in _tabelas():
-        if t.name in dados and not isinstance(dados[t.name], list):
+        if not isinstance(dados[t.name], list):
             raise ErroValidacao(f"Tabela {t.name} malformada no backup.")
+        esperadas = {c.name for c in t.columns}
+        for registro in dados[t.name]:
+            if not isinstance(registro, dict) or set(registro) != esperadas:
+                raise ErroValidacao(f"Registro incompleto ou incompatível na tabela {t.name}.")
+            try:
+                for coluna in t.columns:
+                    valor = registro[coluna.name]
+                    if valor is None and not coluna.nullable:
+                        raise ValueError("campo obrigatório ausente")
+                    _converter(coluna, valor)
+            except (ValueError, TypeError, KeyError, OverflowError) as erro:
+                raise ErroValidacao(f"Valor incompatível na tabela {t.name}.") from erro
 
 
 def resumo(dados: dict) -> dict[str, int]:
@@ -61,7 +72,9 @@ def _converter(coluna, valor):
         return None
     tipo = coluna.type
     if isinstance(tipo, LargeBinary):
-        return base64.b64decode(valor["base64"]) if isinstance(valor, dict) else None
+        if not isinstance(valor, dict) or set(valor) != {"base64"}:
+            raise ValueError("binário inválido")
+        return base64.b64decode(valor["base64"], validate=True)
     if isinstance(tipo, DateTime):
         return datetime.fromisoformat(valor)
     if isinstance(tipo, Date):
