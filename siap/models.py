@@ -147,6 +147,8 @@ class Avaliacao(Base):
 
     __tablename__ = "avaliacoes"
 
+    fluxo_entrada: Mapped[str] = mapped_column(String(30), default="avaliacao", server_default="avaliacao")
+
     id: Mapped[int] = mapped_column(primary_key=True)
     codigo: Mapped[str] = mapped_column(String(30), unique=True)
     finalidade_id: Mapped[int] = mapped_column(ForeignKey("finalidades.id"))
@@ -390,3 +392,20 @@ class ItemBateriaPesquisa(Base):
     versao_id: Mapped[int] = mapped_column(ForeignKey("versoes_instrumento.id"))
     ordem: Mapped[int] = mapped_column(Integer)
     versao: Mapped[VersaoInstrumento] = relationship()
+
+
+class AnexoAvaliacao(Base):
+    """Material privado de trabalho, sem URL pública nem nome original do arquivo."""
+    __tablename__ = "anexos_avaliacao"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    avaliacao_id: Mapped[int] = mapped_column(ForeignKey("avaliacoes.id"), index=True)
+    aplicacao_id: Mapped[int | None] = mapped_column(ForeignKey("aplicacoes_instrumento.id"), nullable=True)
+    categoria: Mapped[str] = mapped_column(String(40))
+    descricao: Mapped[str] = mapped_column(String(500), default="")
+    tipo: Mapped[str] = mapped_column(String(100))
+    extensao: Mapped[str] = mapped_column(String(10))
+    tamanho: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+    conteudo: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora_utc)

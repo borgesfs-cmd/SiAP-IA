@@ -16,3 +16,5 @@ siap-ia-backup-*.json
 *.pem
 *.key
 siap-ia-antes-da-restauracao-*.json
+
+artifacts/

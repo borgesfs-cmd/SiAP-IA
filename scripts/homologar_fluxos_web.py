@@ -1,0 +1,120 @@
+"""Navegador real, arquivos fictícios, banco temporário e HTTPS local exclusivo do CI."""
+from datetime import datetime, timedelta, timezone
+import ipaddress
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import urllib.request
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
+from docx import Document
+from PIL import Image
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "artifacts" / "web"
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def main():
+    with TemporaryDirectory(prefix="synapsi-web-ci-") as tmp:
+        p = Path(tmp)
+        url = "sqlite:///" + str(p / "web.db")
+        env = dict(os.environ, SIAP_AMBIENTE="teste", APP_PASSWORD="senha-sintetica-web-exclusiva", DATABASE_URL=url)
+        os.environ["SIAP_AMBIENTE"] = "teste"
+        from siap.db import criar_engine, fabrica_sessoes
+        from siap.finalidades import carregar_finalidades_padrao
+        engine = criar_engine(url)
+        with fabrica_sessoes(engine).begin() as s:
+            carregar_finalidades_padrao(s)
+        engine.dispose()
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(datetime.now(timezone.utc)-timedelta(minutes=1))
+            .not_valid_after(datetime.now(timezone.utc)+timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+            .sign(key, hashes.SHA256()))
+        (p/"key.pem").write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        (p/"cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        Image.new("RGB", (30, 20), "blue").save(p/"desenho.png")
+        doc = Document()
+        doc.add_paragraph("Texto fictício para revisão do processo.")
+        doc.save(p/"revisao.docx")
+        with (OUT/"servidor.log").open("w") as log:
+            proc = subprocess.Popen([sys.executable,"-m","uvicorn","scripts.servidor_web_teste:app",
+                "--host","127.0.0.1","--port","8877","--ssl-keyfile",str(p/"key.pem"),"--ssl-certfile",str(p/"cert.pem")],
+                cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
+            try:
+                context = ssl.create_default_context(cafile=str(p/"cert.pem"))
+                for _ in range(60):
+                    try:
+                        with urllib.request.urlopen("https://localhost:8877/api/core/health", context=context,timeout=2) as response:
+                            if response.status == 200:
+                                break
+                    except OSError:
+                        time.sleep(1)
+                else:
+                    raise RuntimeError("Servidor de teste não iniciou.")
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch()
+                    ctx = browser.new_context(ignore_https_errors=True, viewport={"width":1440,"height":1000})
+                    page = ctx.new_page()
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto("https://localhost:8877/operacional")
+                    page.get_by_label("Senha de acesso",exact=True).fill(env["APP_PASSWORD"])
+                    page.get_by_role("button",name="Entrar no espaço de trabalho →",exact=True).click()
+                    expect(page.get_by_role("heading",name="Mais ciência. Menos complexidade.")).to_be_visible()
+                    page.locator('[data-start-mode="correcao"]').first.click()
+                    page.locator("#quick-work button").click()
+                    expect(page.get_by_role("heading",name="Folhas de respostas, desenhos e outros materiais")).to_be_visible()
+                    page.locator('#upload-material input[name=arquivo]').set_input_files(str(p/"desenho.png"))
+                    page.locator('#upload-material input[type=checkbox]').check()
+                    page.locator("#upload-material button").click()
+                    expect(page.get_by_role("status")).to_contain_text("Material salvo")
+                    page.get_by_role("button",name="Visualizar imagem",exact=True).click()
+                    expect(page.locator(".material-preview img")).to_be_visible()
+                    page.locator('[data-work-tab="correcao"]').click()
+                    page.locator('#loose-correction [name=instrumento]').fill("Material fictício")
+                    page.locator('#loose-correction [name=resultado]').fill("Observação profissional exclusivamente fictícia.")
+                    page.locator('#loose-correction [name=referencia]').fill("Referência fictícia de teste")
+                    page.locator('#loose-correction button').click()
+                    expect(page.get_by_role("status")).to_contain_text("correção salvo")
+                    page.locator('[data-work-tab="documentos"]').click()
+                    page.locator('#import-doc [name=arquivo]').set_input_files(str(p/"revisao.docx"))
+                    page.locator('#preview-import').click()
+                    expect(page.locator('#import-doc [name=texto]')).to_have_value("Texto fictício para revisão do processo.")
+                    page.locator('#import-doc input[type=checkbox]').check()
+                    page.locator('#import-doc [type=submit]').click()
+                    expect(page.get_by_role("status")).to_contain_text("importado como rascunho")
+                    page.screenshot(path=str(OUT/"documento-importado.png"),full_page=True)
+                    page.get_by_role("button",name="Avaliações",exact=True).click()
+                    page.locator('#new-evaluation [name=finalidade_id]').select_option("outra")
+                    page.locator('#new-evaluation [name=finalidade_livre]').fill("Finalidade descrita no teste")
+                    page.locator('#new-evaluation button').click()
+                    expect(page.get_by_role("status")).to_contain_text("Avaliação criada")
+                    page.get_by_role("button",name="Documentos",exact=True).click()
+                    expect(page.get_by_role("heading",name="Relatório Multiprofissional",exact=True)).to_be_visible()
+                    page.reload()
+                    expect(page.get_by_role("heading",name="Mais ciência. Menos complexidade.")).to_be_visible()
+                    page.screenshot(path=str(OUT/"inicio-desktop.png"),full_page=True)
+                    page.set_viewport_size({"width":390,"height":844})
+                    page.screenshot(path=str(OUT/"inicio-mobile.png"),full_page=True)
+                    assert not errors, errors
+                    browser.close()
+                print("Fluxos web homologados: entrada direta, imagem, correção, importação, finalidade livre e persistência.")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()

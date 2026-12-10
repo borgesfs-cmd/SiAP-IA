@@ -55,6 +55,21 @@ def criar_finalidade(s: Session, *, nome: str, descricao: str = "") -> Finalidad
     return finalidade
 
 
+def obter_ou_criar_personalizada(s: Session, nome: str) -> Finalidade:
+    """A opção Outra salva a finalidade descrita, reutilizando cadastro ativo equivalente."""
+    from .avaliacoes import verificar_sem_identificadores
+    nome = _txt(nome)
+    verificar_sem_identificadores(nome)
+    if not nome or len(nome) > 120:
+        raise ErroValidacao("Descreva a finalidade em até 120 caracteres.")
+    existente = next((f for f in listar_finalidades(s) if f.nome.casefold() == nome.casefold()), None)
+    if existente:
+        if not existente.ativa:
+            raise ErroValidacao("Essa finalidade está desativada; revise seu cadastro antes de utilizá-la.")
+        return existente
+    return criar_finalidade(s, nome=nome)
+
+
 def atualizar_finalidade(s: Session, finalidade_id: int, *, nome: str, descricao: str) -> Finalidade:
     finalidade = s.get(Finalidade, finalidade_id)
     if finalidade is None:

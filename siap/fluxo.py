@@ -44,3 +44,19 @@ def calcular(demanda, registros, aplicacoes, estados_documentos):
     return Progresso(bool((demanda or "").strip()), len(registros), len(resultados),
                      sum(bool(r) for r in resultados), len(estados),
                      sum(e == "emitido" for e in estados))
+
+
+ENTRADAS = {"avaliacao": "Avaliação completa", "correcao": "Somente correção",
+            "correcao_documento": "Correção e documento", "revisao_documento": "Elaborar ou revisar documento"}
+
+
+def criar_espaco(s, *, entrada, finalidade_livre=""):
+    from . import avaliacoes as av, finalidades
+    from .catalogo import ErroValidacao, auditar, hoje
+    if entrada not in ENTRADAS or entrada == "avaliacao":
+        raise ErroValidacao("Escolha correção, correção e documento ou revisão de documento.")
+    finalidade = finalidades.obter_ou_criar_personalizada(s, finalidade_livre.strip() or ENTRADAS[entrada])
+    a = av.criar_avaliacao(s, finalidade_id=finalidade.id, faixa_etaria="Não informada", data_inicio=hoje())
+    a.fluxo_entrada = entrada
+    auditar(s, "abrir_espaco_trabalho", "avaliacao", a.id, entrada=entrada)
+    return a
