@@ -42,7 +42,15 @@ def ler_fontes():
                 raise RuntimeError('Banco privado incorreto')
             rows = conn.execute(text('SELECT id,titulo,autores,edicao,categoria,url,notas,revisado_em FROM synapsi_kb.referencias_revisadas ORDER BY id LIMIT 1000')).mappings().all()
     except Exception as exc:
-        raise ErroValidacao('A conexão com o acervo privado está indisponível. Nenhum conteúdo alternativo foi usado.') from exc
+        original = getattr(exc, "orig", exc)
+        msg = str(original).casefold()
+        codigo = ("TLS" if any(x in msg for x in ["certificate", "sslrootcert", "ssl error", "sslmode"])
+                  else "DNS" if any(x in msg for x in ["resolve host", "translate host", "name resolution"])
+                  else "AUTENTICACAO" if any(x in msg for x in ["password authentication", "authentication failed"])
+                  else "PERMISSAO" if "permission denied" in msg
+                  else "CONFIGURACAO" if isinstance(original, RuntimeError)
+                  else "CONEXAO")
+        raise ErroValidacao('A conexão com o acervo privado está indisponível [' + codigo + ']. Nenhum conteúdo alternativo foi usado.') from exc
     return [dict(x) for x in rows]
 
 
