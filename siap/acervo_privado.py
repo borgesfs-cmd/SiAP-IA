@@ -32,7 +32,13 @@ def conectar(escrita: bool = False):
             raise ValueError()
     except Exception:
         raise RuntimeError("Conexão PostgreSQL privada com TLS verify-full obrigatória.") from None
-    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
+    # O libpq distribuído em wheels pode não localizar o repositório de CAs do host.
+    # Mantém verify-full e usa uma cadeia explícita para as CAs públicas.
+    connect_args = {}
+    if parsed.query.get("sslrootcert") in {None, "system"}:
+        import certifi
+        connect_args["sslrootcert"] = certifi.where()
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True, connect_args=connect_args)
 
 
 def validar(titulo, categoria, direitos, notas="", url="", arquivo=None, autorizacao=False):

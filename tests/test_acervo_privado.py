@@ -41,3 +41,19 @@ def test_sem_fallback(monkeypatch):
 def test_docx_assinatura():
     assert validar("Material próprio", "material_proprio", "proprio",
                    arquivo=("exemplo.docx", b"PK\x03\x04demo"), autorizacao=True)
+
+
+def test_tls_verify_full_usa_cadeia_explicita_para_cas_publicas(monkeypatch):
+    from pathlib import Path
+    from sqlalchemy.engine import make_url
+    from siap import acervo_privado as kb
+    capturado={}
+    def fake(url,**kwargs):
+        capturado.update(url=url,**kwargs)
+        return object()
+    monkeypatch.setenv('SYNAPSI_KB_READ_URL','postgresql://usuario:senha-ficticia@localhost/synapsi_knowledge?sslmode=verify-full&sslrootcert=system')
+    monkeypatch.setattr(kb,'create_engine',fake)
+    kb.conectar()
+    assert make_url(capturado['url']).query['sslmode']=='verify-full'
+    assert Path(capturado['connect_args']['sslrootcert']).is_file()
+    assert capturado['hide_parameters'] is True

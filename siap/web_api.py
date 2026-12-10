@@ -670,8 +670,8 @@ def conhecimento_status(request: Request):
         disponivel,motivo=ia.situacao(s)
     try:
         fichas=[f for r in ca.ler_fontes() if (f:=ca.ficha_valida(r))]
-    except ValueError:
-        return {'conectado':False,'fichas_revisadas':0,'dominios':ca.DOMINIOS,
+    except ValueError as exc:
+        return {'motivo_acervo':str(exc),'conectado':False,'fichas_revisadas':0,'dominios':ca.DOMINIOS,
                 'gerativo_disponivel':False,'motivo_ia':'Conecte primeiro o acervo privado.'}
     return {'conectado':True,'fichas_revisadas':len(fichas),'dominios':ca.DOMINIOS,
             'gerativo_disponivel':disponivel,'motivo_ia':motivo,
