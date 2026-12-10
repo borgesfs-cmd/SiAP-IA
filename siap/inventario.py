@@ -16,6 +16,7 @@ NOTA = "Candidato do inventário inicial — conferir nome, edição/versão e s
 
 # (nome, sigla, categoria, construto, versões)
 INVENTARIO_INICIAL: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
+    ("HTP — Casa-Árvore-Pessoa", "HTP", "Personalidade / expressivos", "Personalidade", ("HTP — edição a conferir",)),
     ("As Pirâmides Coloridas de Pfister", "Pfister", "Personalidade / expressivos", "Personalidade", ()),
     ("Teste de Zulliger", "Zulliger", "Personalidade / expressivos", "Personalidade", ()),
     ("Teste Palográfico", "Palográfico", "Personalidade / expressivos", "Personalidade", ()),

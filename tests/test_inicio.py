@@ -19,7 +19,7 @@ def test_primeiros_passos_avancam(fabrica):
         finalidades.carregar_finalidades_padrao(s)
         carregar_inventario_inicial(s)
         r = inicio.resumo(s, HOJE)
-        assert r.progresso == 0 and r.versoes_total == 15 and r.versoes_elegiveis == 0
+        assert r.progresso == 0 and r.versoes_total == 16 and r.versoes_elegiveis == 0
         assert [p.feito for p in r.passos] == [False] * 6 and r.passos[-1].opcional
 
         dc.salvar_perfil(s, nome="Dra. Teste", crp="06/1")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 from pathlib import PurePath
 import warnings
 from zipfile import BadZipFile, ZipFile
@@ -17,10 +18,40 @@ from .models import AnexoAvaliacao, AplicacaoInstrumento
 LIMITE = 3_000_000
 LIMITE_TEXTO = 80_000
 CATEGORIAS = {"folha_respostas": "Folha de respostas", "desenho": "Desenho",
-              "analise_grafica": "Material gráfico", "outro": "Outro material"}
+              "analise_grafica": "Material gráfico", "outro": "Outro material",
+              "entrevista_audio": "Áudio de entrevista", "entrevista_transcricao": "Transcrição de entrevista",
+              "inquerito_audio": "Áudio de inquérito", "inquerito_transcricao": "Transcrição de inquérito"}
+AUDIO = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav",
+         ".ogg": "audio/ogg", ".opus": "audio/ogg"}
 TIPOS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
          ".webp": "image/webp", ".pdf": "application/pdf",
          ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+TIPOS.update(AUDIO)
+
+
+def validar_audio(conteudo, ext):
+    """Confere o contêiner e a extensão, sem transcrição nem interpretação."""
+    from mutagen.mp3 import MP3
+    from mutagen.mp4 import MP4
+    from mutagen.wave import WAVE
+    from mutagen.oggopus import OggOpus
+    from mutagen.oggvorbis import OggVorbis
+    parsers = {".mp3": (MP3,), ".m4a": (MP4,), ".wav": (WAVE,),
+               ".ogg": (OggOpus, OggVorbis), ".opus": (OggOpus,)}
+    for parser in parsers[ext]:
+        try:
+            audio = parser(io.BytesIO(conteudo))
+            if not math.isfinite(audio.info.length) or audio.info.length <= 0:
+                continue
+            if ext == ".wav":
+                import wave
+                with wave.open(io.BytesIO(conteudo), "rb") as w:
+                    if len(w.readframes(w.getnframes())) != w.getnframes() * w.getnchannels() * w.getsampwidth():
+                        continue
+            return conteudo, ext, AUDIO[ext]
+        except Exception:
+            continue
+    raise ErroValidacao("Áudio inválido. Use MP3, M4A, WAV, OGG ou OPUS válido e de até 3 MB.")
 
 
 def _limite(conteudo):
@@ -78,7 +109,9 @@ def validar_arquivo(conteudo: bytes, nome_arquivo: str):
     _limite(conteudo)
     ext = PurePath(nome_arquivo).suffix.lower()
     if ext not in TIPOS:
-        raise ErroValidacao("Formatos aceitos: PNG, JPG, JPEG, WEBP, PDF e DOCX.")
+        raise ErroValidacao("Use imagens PNG/JPG/WEBP, PDF, DOCX ou áudio MP3/M4A/WAV/OGG/OPUS.")
+    if ext in AUDIO:
+        return validar_audio(conteudo, ext)
     if ext in {".pdf", ".docx"}:
         texto = extrair_texto(conteudo, ext)
         av.verificar_sem_identificadores(texto)
@@ -105,7 +138,7 @@ def validar_arquivo(conteudo: bytes, nome_arquivo: str):
 
 
 def anexar(s, avaliacao_id, *, conteudo, nome_arquivo, categoria, descricao="", aplicacao_id=None,
-           confirmo_sem_identificadores=False):
+           confirmo_sem_identificadores=False, texto="", versao_id=None):
     if confirmo_sem_identificadores is not True:
         raise ErroValidacao("Confirme que o arquivo não contém identificação pessoal.")
     av._avaliacao(s, avaliacao_id)
@@ -117,11 +150,36 @@ def anexar(s, avaliacao_id, *, conteudo, nome_arquivo, categoria, descricao="", 
         if ap is None or ap.avaliacao_id != avaliacao_id:
             raise ErroValidacao("A aplicação selecionada não pertence a este processo.")
     data, ext, mime = validar_arquivo(conteudo, nome_arquivo)
+    if (categoria.endswith("_audio") and ext not in AUDIO) or (ext in AUDIO and not categoria.endswith("_audio")):
+        raise ErroValidacao("Escolha Áudio de entrevista ou Áudio de inquérito para anexar áudio.")
+    if categoria.endswith("_transcricao") and ext not in {".pdf", ".docx"}:
+        raise ErroValidacao("Para transcrição, envie PDF ou DOCX.")
+    if not isinstance(texto, str) or len(texto) > LIMITE_TEXTO or (texto and not categoria.endswith("_transcricao")):
+        raise ErroValidacao("O texto revisado deve pertencer a uma transcrição e ter até 80.000 caracteres.")
+    av.verificar_sem_identificadores(texto)
+    contexto = ""
+    if versao_id is not None:
+        from .models import VersaoInstrumento
+        versao = s.get(VersaoInstrumento, versao_id)
+        if versao is None:
+            raise ErroValidacao("Instrumento não encontrado no catálogo.")
+        if aplicacao_id is not None and ap.versao_id != versao_id:
+            raise ErroValidacao("O instrumento deve corresponder à aplicação selecionada.")
+        contexto = f"{versao.instrumento.nome} · {versao.nome_versao}"
+    elif aplicacao_id is not None:
+        contexto = f"{ap.versao.instrumento.nome} · {ap.versao.nome_versao}"
+    descricao = " · ".join(x for x in (contexto, descricao.strip()) if x)
+    if len(descricao) > 500:
+        raise ErroValidacao("Reduza a descrição: o conjunto com o instrumento deve ter até 500 caracteres.")
     anexo = AnexoAvaliacao(avaliacao_id=avaliacao_id, aplicacao_id=aplicacao_id, categoria=categoria,
         descricao=descricao.strip(), tipo=mime, extensao=ext, tamanho=len(data),
         sha256=hashlib.sha256(data).hexdigest(), conteudo=data)
     s.add(anexo)
     s.flush()
+    if texto.strip():
+        av.adicionar_registro(s, avaliacao_id, tipo="Entrevista" if categoria.startswith("entrevista") else "Outro",
+            data=av.hoje(), conteudo=f"{CATEGORIAS[categoria]} · Anexo {anexo.id}" +
+            (f" · {contexto}" if contexto else "") + "\n\n" + texto.strip())
     auditar(s, "anexar_material", "anexo_avaliacao", anexo.id, avaliacao_id=avaliacao_id,
             categoria=categoria, tamanho=len(data), sha256=anexo.sha256)
     return anexo

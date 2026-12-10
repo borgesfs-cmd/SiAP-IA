@@ -173,7 +173,7 @@ async def proteger(request: Request, call_next):
             # Mede os bytes reais, inclusive quando não há Content-Length.
             body = await request.body()
             if len(body) > MAX_BODY:
-                raise HTTPException(413, "Arquivo ou formulário muito grande (máximo 2 MB).")
+                raise HTTPException(413, "Arquivo ou formulário muito grande (máximo 4 MB no envio).")
         if request.url.path not in {PREFIX + "/login", PREFIX + "/health"}:
             autenticar(request)
         response = await call_next(request)
@@ -341,7 +341,7 @@ def decodificar_arquivo(body):
 @app.post(PREFIX + "/avaliacoes/{id}/anexos")
 async def anexo_post(id: int, request: Request):
     from . import arquivos_avaliacao as arq
-    body = await dados(request, ["nome_arquivo", "arquivo_base64", "categoria", "descricao", "aplicacao_id", "confirmo_sem_identificadores"],
+    body = await dados(request, ["nome_arquivo", "arquivo_base64", "categoria", "descricao", "aplicacao_id", "versao_id", "texto", "confirmo_sem_identificadores"],
                        ["nome_arquivo", "arquivo_base64", "categoria", "confirmo_sem_identificadores"])
     content = decodificar_arquivo(body)
     body.pop("arquivo_base64")

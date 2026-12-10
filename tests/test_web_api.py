@@ -249,3 +249,29 @@ def test_liberacao_temporaria_sem_senha_e_retorno_ao_acesso_privado(client, monk
 def test_cliente_nao_habilita_modo_publico_por_url_ou_cookie(client):
     client.cookies.set("SYNAPSI_TESTE_ABERTO", "1")
     assert client.get("/api/core/bootstrap?SYNAPSI_TESTE_ABERTO=1").status_code == 401
+
+
+def test_api_audio_e_transcricao_do_inquerito_vinculados_ao_htp(client):
+    from tests.test_arquivos_avaliacao import wav, docx
+    entrar(client)
+    id = criar(client)
+    versao = next(v for v in client.get('/api/core/catalogo').json() if v['sigla'] == 'HTP')['versao_id']
+    base = {'categoria':'inquerito_audio', 'nome_arquivo':'inquerito.wav',
+            'arquivo_base64':base64.b64encode(wav()).decode(), 'versao_id':versao,
+            'confirmo_sem_identificadores':True}
+    r = client.post(f'/api/core/avaliacoes/{id}/anexos', json=base)
+    assert r.status_code == 200, r.text
+    audio = client.get(f"/api/core/anexos/{r.json()['id']}/arquivo")
+    assert audio.content == wav() and audio.headers['content-type'].startswith('audio/wav')
+    base.update(categoria='inquerito_transcricao', nome_arquivo='inquerito.docx',
+                arquivo_base64=base64.b64encode(docx()).decode(), texto='Resposta fictícia revisada.')
+    r = client.post(f'/api/core/avaliacoes/{id}/anexos', json=base)
+    assert r.status_code == 200, r.text
+    caso = client.get(f'/api/core/avaliacoes/{id}').json()
+    assert len(caso['anexos']) == 2
+    assert all('HTP' in x['descricao'] for x in caso['anexos'])
+    assert len(caso['registros']) == 1 and 'Resposta fictícia revisada.' in caso['registros'][0]['conteudo']
+    before = len(caso['anexos'])
+    base['texto'] = 'pessoa@example.com'
+    assert client.post(f'/api/core/avaliacoes/{id}/anexos', json=base).status_code == 422
+    assert len(client.get(f'/api/core/avaliacoes/{id}').json()['anexos']) == before
