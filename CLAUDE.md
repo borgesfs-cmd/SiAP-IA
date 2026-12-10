@@ -125,3 +125,8 @@ Banco: `DATABASE_URL` (env ou secrets do Streamlit); sem ela, SQLite em `data/si
 - Conferir no SATEPSI nome, edição/versão e situação de cada item do inventário (todos entram "não verificado").
 - Identificações confirmadas pelo usuário: Pfister, Zulliger, TEPIC-M, TEM-R, R-1.
   "Teste dos Traços" e "TR" ficaram sem identificação: só cadastrar se o usuário lembrar o nome exato.
+
+
+## Diretriz de consultoria e dashboard — 10/12/2026
+
+O usuário ampliou o escopo para apoio à interpretação e análise integrada. Usar a matriz em `docs/COMPETENCIAS_E_HABILIDADES.md` e os limites em `docs/DASHBOARD_E_APOIO.md`. Cálculo aritmético com regra fornecida é exploratório e auditado; não introduz normas, itens ou chaves comerciais. Sínteses automáticas descrevem os dados e conferências, sem gerar diagnóstico ou aptidão. A leitura de desenhos mede a imagem, sem inferências de personalidade/saúde mental a partir de aparência. Integrar as fontes do Drive no acervo privado; jamais publicar metadados internos ou originais no GitHub/site de testes. Distinguir inventário, leitura, síntese e revisão de fontes. Não alegar incorporação integral até concluir e verificar essas etapas.

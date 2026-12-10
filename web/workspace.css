@@ -6,3 +6,5 @@
 .hero figure{grid-template-rows:1fr auto auto;align-content:center;gap:12px}.hero figure button{position:static;grid-row:3;justify-self:center;font-size:11px;padding:7px 10px}.hero figure figcaption{grid-row:2;text-align:center}
 
 .test-banner{margin:20px 5% 0;border:1px solid #9f8248;background:#342f21;color:#f4dfa9;border-radius:12px;padding:14px 18px;font-size:12px;line-height:1.7}.test-banner strong{display:block;font-size:10px;letter-spacing:1.3px}.test-banner[hidden]{display:none}
+
+.percentile-chart{width:100%;min-width:480px;max-height:1900px}#dashboard-data td{max-width:360px;overflow-wrap:anywhere}#draw-analysis article{border-top:1px solid var(--line);padding-top:15px}
