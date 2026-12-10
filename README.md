@@ -53,3 +53,20 @@ O GitHub Actions roda os testes a cada envio. Regras do projeto para o Claude: [
 - [Guia de implantação](docs/IMPLANTACAO.md)
 
 Referências: [SATEPSI](https://satepsi.cfp.org.br/) · [CFP](https://site.cfp.org.br/) · LGPD (Lei nº 13.709/2018).
+
+
+### Padrão de desenvolvimento de qualquer avaliação
+
+O dashboard oferece uma estrutura comum a todas as finalidades e entradas, inclusive
+processos sem testagem: demanda e hipóteses; procedimentos e origem dos dados;
+correção ou organização qualitativa; análise das evidências; interpretação fundamentada;
+síntese integrada em resposta à demanda; convergências, divergências, alternativas,
+limites, conduta e referências. Campos não aplicáveis devem ser justificados.
+
+A redação integra entrevistas, observações, documentos e instrumentos disponíveis.
+Dados fictícios, relatos, achados e hipóteses precisam ser identificados. A mesma
+estrutura orienta o consultor do acervo, que continua limitado às fontes recuperadas.
+O formulário não implementa interpretação automática, normas ou critérios específicos
+de instrumentos. O desenvolvimento é salvo no registro auditado, junto dos IDs das
+fontes disponíveis; integrações anteriores continuam compatíveis. A síntese é redação
+para revisão profissional e não emite nem aprova documentos automaticamente.

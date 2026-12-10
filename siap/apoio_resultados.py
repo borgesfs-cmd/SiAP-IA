@@ -22,6 +22,16 @@ METODOS = {'soma': 'Soma dos itens', 'media': 'Média dos itens', 'acertos': 'Co
 PAPEIS = {'casa': 'Casa', 'arvore': 'Árvore', 'pessoa': 'Pessoa', 'outro': 'Outro desenho'}
 
 
+# Estrutura comum a qualquer finalidade, inclusive processos sem testagem.
+PADRAO_AVALIATIVO = [
+    ('procedimentos', 'Procedimentos e origem dos dados', 'Identifique entrevistas, observações, documentos e instrumentos utilizados; separe dados observados, relatos, transcrições e simulações.'),
+    ('correcao', 'Correção e organização dos dados', 'Registre regras, resultados e conferências. Quando não houver teste ou escore, descreva a organização qualitativa e justifique o que não se aplica.'),
+    ('analise', 'Análise das evidências', 'Explique o significado dos achados e examine qualidade dos dados, contexto, convergências e contradições entre fontes.'),
+    ('interpretacao', 'Interpretação fundamentada', 'Relacione evidências e referências às hipóteses. Diferencie achado, hipótese e conclusão; explicite quando faltar suporte.'),
+    ('sintese_integrada', 'Síntese integrada em resposta à demanda', 'Responda à pergunta avaliativa com o grau de sustentação disponível, sem reduzir a avaliação a um teste ou extrapolar as evidências.'),
+]
+
+
 def numero(valor):
     """Sem inferir números de intervalos, rótulos, separadores de milhar ou vazios."""
     if isinstance(valor, bool):
@@ -185,6 +195,7 @@ def dashboard(s, avaliacao_id):
                      'medidas_com_referencia': sum(bool(x['referencia'].strip()) for x in linhas),
                      'anexos': len(arq.listar(s, a.id))}, 'linhas': linhas, 'evidencias': salvos,
         'alertas': alertas, 'sugestoes': sugestoes,
+        'padrao_avaliativo': [{'campo': c, 'titulo': t, 'orientacao': o} for c, t, o in PADRAO_AVALIATIVO],
         'orientacoes': ['Percentis são posições na distribuição normativa; não representam porcentagem de acertos.',
           'Medidas de construtos, direções e normas diferentes não geram uma média global ou classificação automática.',
           'Mudanças entre aplicações exigem examinar normas, intervalo, efeito de prática e erro de medida.',
@@ -261,15 +272,29 @@ def integrar_desenhos(s, avaliacao_id, *, itens, limiar=180):
           'Descreva convergências, divergências e limites antes de integrar os desenhos a uma conclusão.']}
 
 
-def integracao_profissional(s, avaliacao_id, *, demanda, hipotese, evidencias, divergencias, alternativas, limites, conduta, referencia):
+def integracao_profissional(s, avaliacao_id, *, demanda, hipotese, evidencias, divergencias, alternativas, limites, conduta, referencia, desenvolvimento=None):
     a = av._avaliacao(s, avaliacao_id)
     campos = {k: _texto(v, k, 6000, True) for k, v in locals().copy().items()
               if k in {'demanda', 'hipotese', 'evidencias', 'divergencias', 'alternativas', 'limites', 'conduta', 'referencia'}}
+    # Integrações históricas permanecem legíveis. Novos registros estruturados
+    # exigem o conjunto completo e preservam as fontes no momento da redação.
+    desenvolvimento_validado = {}
+    if desenvolvimento is not None:
+        esperados = {c for c, _, _ in PADRAO_AVALIATIVO}
+        if not isinstance(desenvolvimento, dict) or set(desenvolvimento) != esperados:
+            raise ErroValidacao('Preencha todas as etapas do desenvolvimento da avaliação.')
+        desenvolvimento_validado = {c: _texto(desenvolvimento[c], titulo, 6000, True)
+                                   for c, titulo, _ in PADRAO_AVALIATIVO}
+    desenvolvimento_texto = ''.join('\n' + titulo + ': ' + desenvolvimento_validado[c]
+                                    for c, titulo, _ in PADRAO_AVALIATIVO) if desenvolvimento_validado else ''
     return {'tipo': 'integracao', 'versao': 1, 'campos': campos,
+            'padrao_avaliativo_versao': 1 if desenvolvimento_validado else None,
+            'desenvolvimento': desenvolvimento_validado,
             'sintese': 'Integração registrada pelo profissional: ' + campos['demanda'] + '\nHipótese em exame: ' + campos['hipotese'] +
-                       '\nEvidências: ' + campos['evidencias'] + '\nDivergências: ' + campos['divergencias'] +
+                       desenvolvimento_texto + '\nEvidências: ' + campos['evidencias'] + '\nDivergências: ' + campos['divergencias'] +
                        '\nAlternativas: ' + campos['alternativas'] + '\nLimites: ' + campos['limites'] +
                        '\nConduta: ' + campos['conduta'] + '\nReferências: ' + campos['referencia'],
             'fontes_no_momento': {'resultados': [r.id for ap in a.aplicacoes for r in ap.resultados],
-                                 'anexos': [x.id for x in arq.listar(s, a.id)]},
+                                 'anexos': [x.id for x in arq.listar(s, a.id)],
+                                 'registros': [r.id for r in a.registros]},
             'autoria': 'Profissional; o sistema organiza os campos sem produzir conclusão clínica automática.'}
