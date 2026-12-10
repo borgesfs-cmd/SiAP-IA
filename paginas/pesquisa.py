@@ -11,7 +11,7 @@ from siap.ui import data_br, executar, iniciar_pagina, rodape, transacao
 
 COR_1, COR_2 = "#2a78d6", "#eb6834"  # paleta de referência, slots 1 e 2
 
-iniciar_pagina("Pesquisa (estatística)", "Análises psicométricas para estudos com dados anonimizados.", "📐", ["Importe um arquivo CSV/Excel (uma linha por participante, sem nomes) ou crie o **exemplo simulado**.", "Explore os dados em **Descritivas**.", "Em **Precisão**, selecione os itens de uma escala e calcule alfa e ômega.", "Em **AFE**, veja quantos fatores reter e as cargas.", "Em **AFC**, teste se a estrutura teórica se ajusta aos dados (dica: use a estrutura sugerida pela AFE).", "Em **TRI**, estime os parâmetros dos itens."])
+iniciar_pagina("Psicometria e estatística", "Análises psicométricas para estudos com dados anonimizados.", "📐", ["Importe um arquivo CSV/Excel (uma linha por participante, sem nomes) ou crie o **exemplo simulado**.", "Explore os dados em **Descritivas**.", "Em **Precisão**, selecione os itens de uma escala e calcule alfa e ômega.", "Em **AFE**, veja quantos fatores reter e as cargas.", "Em **AFC**, teste se a estrutura teórica se ajusta aos dados em amostra independente sempre que possível.", "Em **TRI**, estime os parâmetros dos itens."])
 
 
 def baixar(df: pd.DataFrame, nome: str, chave: str):
@@ -66,8 +66,8 @@ with transacao() as s:
     df = pq.carregar(s, cid)
 numericas = es.colunas_numericas(df)
 
-aba_dados, aba_desc, aba_prec, aba_afe, aba_afc, aba_tri, aba_rel = st.tabs(
-    ["Dados", "Descritivas", "Precisão (TCT)", "Análise fatorial (AFE)", "Confirmatória (AFC)", "TRI",
+aba_dados, aba_qualidade, aba_desc, aba_prec, aba_afe, aba_afc, aba_tri, aba_rel = st.tabs(
+    ["Dados", "Qualidade dos dados", "Descritivas", "Precisão (TCT)", "Análise fatorial (AFE)", "Confirmatória (AFC)", "TRI",
      ":material/article: Relatório"])
 
 with aba_dados:
@@ -77,6 +77,24 @@ with aba_dados:
     if st.button("Remover este conjunto", key=f"rm_{cid}"):
         st.session_state.pop("pq_sel", None)
         executar(lambda s: pq.remover(s, cid), "Conjunto removido.")
+
+with aba_qualidade:
+    st.caption("Diagnóstico por variável numérica. A base original permanece intacta.")
+    if numericas:
+        q = es.qualidade_dados(df, numericas)
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Variáveis", len(q))
+        m2.metric("Células ausentes", int(q["Ausentes"].sum()))
+        m3.metric("Valores infinitos", int(q["Infinitos"].sum()))
+        st.dataframe(q, hide_index=True, width="stretch")
+        baixar(q, "qualidade_dados", f"b_qualidade_{cid}")
+        if q["Sem variabilidade"].any():
+            st.warning("Há variáveis constantes ou sem valores válidos.")
+        if q["Infinitos"].sum():
+            st.error("Revise os valores infinitos antes de realizar análises.")
+    else:
+        st.info("Nenhuma variável numérica identificada.")
+    st.caption("As análises multivariadas utilizam exclusão listwise. Avalie a perda de casos e o mecanismo de ausência antes de interpretar.")
 
 with aba_desc:
     cols = st.multiselect("Variáveis numéricas", numericas, default=numericas[:12], key=f"desc_{cid}", placeholder="Selecione…")
@@ -93,6 +111,7 @@ with aba_desc:
 with aba_prec:
     itens = st.multiselect("Itens da escala (mesma direção)", numericas, key=f"prec_{cid}", placeholder="Selecione…")
     if st.button("Calcular precisão", disabled=len(itens) < 2, key=f"b_prec_{cid}"):
+        st.session_state.pop(f"res_prec_{cid}", None)
         try:
             st.session_state[f"res_prec_{cid}"] = es.precisao(df, itens)
         except es.ErroValidacao as erro:
@@ -116,9 +135,11 @@ with aba_afe:
     rot_afe = c2.segmented_control("Rotação", list(es.ROTACOES), format_func=es.ROTACOES.get, default="promax",
                                    key=f"rot_{cid}") or "promax"
     if st.button("Rodar AFE", disabled=len(itens_afe) < 3, key=f"b_afe_{cid}"):
+        st.session_state.pop(f"res_afe_{cid}", None)
         try:
             with st.spinner("Calculando (inclui análise paralela)…"):
                 st.session_state[f"res_afe_{cid}"] = es.afe(df, itens_afe, int(nf) or None, rot_afe)
+                st.session_state[f"rot_afe_executada_{cid}"] = rot_afe
         except es.ErroValidacao as erro:
             st.error(str(erro))
     a = st.session_state.get(f"res_afe_{cid}")
@@ -162,6 +183,7 @@ with aba_afe:
 with aba_afc:
     st.caption("Especifique quais itens medem cada fator (cada item em um único fator) e teste o ajuste do modelo. "
                "Estimador: máxima verossimilhança (validado contra o lavaan/R).")
+    st.warning("Se a estrutura foi explorada nesta mesma amostra, a AFC é exploratória/diagnóstica; não é confirmação independente. Utilize uma amostra independente para validação confirmatória.")
     chave_mod = f"afc_modelo_{cid}"
     a_prev = st.session_state.get(f"res_afe_{cid}")
     if a_prev is not None and st.button("Usar a estrutura sugerida pela AFE", icon=":material/auto_fix_high:",
@@ -186,6 +208,7 @@ with aba_afc:
                 modelo[nome_f.strip()] = itens_f
     if st.button("Rodar AFC", type="primary", icon=":material/play_arrow:", key=f"b_afc_{cid}",
                  disabled=sum(len(v) for v in modelo.values()) < 3):
+        st.session_state.pop(f"res_afc_{cid}", None)
         try:
             with st.spinner("Estimando o modelo…"):
                 st.session_state[f"res_afc_{cid}"] = es.afc(df, modelo)
@@ -221,6 +244,7 @@ with aba_tri:
                                                          "GRM": "Resposta graduada (Likert)"}[m]) or "2PL"
     itens_tri = st.multiselect("Itens", numericas, key=f"tri_{cid}", placeholder="Selecione…")
     if st.button("Estimar parâmetros", disabled=len(itens_tri) < 3, key=f"b_tri_{cid}"):
+        st.session_state.pop(f"res_tri_{cid}", None)
         try:
             with st.spinner("Estimando (máxima verossimilhança marginal)…"):
                 st.session_state[f"res_tri_{cid}"] = es.tri(df, itens_tri, modelo)
@@ -255,7 +279,7 @@ with aba_rel:
                 descritivas=es.descritivas(df, st.session_state[f"desc_{cid}"]) if "desc" in escolhidas else None,
                 precisao=st.session_state.get(f"res_prec_{cid}") if "prec" in escolhidas else None,
                 afe=st.session_state.get(f"res_afe_{cid}") if "afe" in escolhidas else None,
-                rotacao_afe=st.session_state.get(f"rot_{cid}") or "promax",
+                rotacao_afe=st.session_state.get(f"rot_afe_executada_{cid}") or "promax",
                 afc=st.session_state.get(f"res_afc_{cid}") if "afc" in escolhidas else None,
                 tri=st.session_state.get(f"res_tri_{cid}") if "tri" in escolhidas else None,
             )
