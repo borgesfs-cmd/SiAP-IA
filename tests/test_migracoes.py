@@ -21,3 +21,21 @@ def test_migrar_e_idempotente(url_banco):
     migrar(engine)
     assert "alembic_version" in inspect(engine).get_table_names()
     engine.dispose()
+
+
+import pytest
+from siap.db import database_url, ConfiguracaoBancoInvalida
+
+
+@pytest.mark.parametrize("url", ["", "sqlite:///data/siap.db", "postgresql://user:pass@example.org/db"])
+def test_producao_exige_postgresql_tls(monkeypatch, url):
+    monkeypatch.setenv("SIAP_AMBIENTE", "producao")
+    monkeypatch.setenv("DATABASE_URL", url)
+    with pytest.raises(ConfiguracaoBancoInvalida):
+        database_url()
+
+
+def test_producao_aceita_postgresql_tls(monkeypatch):
+    monkeypatch.setenv("SIAP_AMBIENTE", "producao")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@example.org/db?sslmode=require")
+    assert database_url().startswith("postgresql+psycopg://")

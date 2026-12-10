@@ -7,3 +7,12 @@ data/
 .streamlit/secrets.toml
 siap-ia-backup-*.json
 .DS_Store
+
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+siap-ia-antes-da-restauracao-*.json

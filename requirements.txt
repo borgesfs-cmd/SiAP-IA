@@ -10,3 +10,4 @@ scipy>=1.11
 girth>=0.8,<1
 openpyxl>=3.1
 fpdf2>=2.8,<3
+fastapi>=0.115,<1
