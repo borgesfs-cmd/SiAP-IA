@@ -75,6 +75,9 @@ MODELOS: dict[str, ModeloDocumento] = {
                         (_IDENT, _DEMANDA, _PROCED, _ANALISE, _CONCL,
                          ModeloSecao("referencias", "Referências", obrigatoria=False)),
                         "Comunica a atuação profissional em diferentes processos de trabalho."),
+        ModeloDocumento("relatorio_multiprofissional", "Relatório Multiprofissional", "RMP",
+                        (_IDENT, _DEMANDA, _PROCED, _ANALISE, _CONCL),
+                        "Construção conjunta em equipe; delimitar a contribuição e autoria de cada área."),
         ModeloDocumento("parecer", "Parecer Psicológico", "PAR",
                         (_IDENT, _DEMANDA, _ANALISE, _CONCL, _REFS),
                         "Resposta técnica a questão específica do campo psicológico."),
@@ -161,6 +164,10 @@ def _conteudo_inicial(s: Session, modelo: ModeloDocumento, a: Avaliacao, perfil:
 
     datas_atendimento = sorted({r.data for r in a.registros} | {ap.data_aplicacao for ap in a.aplicacoes})
     datas_txt = ", ".join(f"{d:%d/%m/%Y}" for d in datas_atendimento) or "[[datas]]"
+
+    if modelo.tipo == "relatorio_multiprofissional":
+        identificacao += "\n[[Identifique os integrantes da equipe, profissões e registros profissionais.]]"
+        analise += "\n[[Delimite a autoria e a contribuição técnica de cada área; não assuma a autoria de terceiros.]]"
 
     return {
         "identificacao": identificacao,
@@ -269,11 +276,11 @@ def checar(s: Session, documento_id: int, referencia: date | None = None) -> Che
         if pendentes:
             bloqueios.append(f"“{sec.titulo}” ainda tem {len(pendentes)} trecho(s) a completar [[...]].")
     texto_total = "\n".join(sec.conteudo for sec in doc.secoes)
-    if doc.tipo in ("laudo", "atestado", "relatorio", "parecer") and TOKEN_NOME not in texto_total:
+    if doc.tipo in ("laudo", "atestado", "relatorio", "relatorio_multiprofissional", "parecer") and TOKEN_NOME not in texto_total:
         alertas.append(f"O marcador {TOKEN_NOME} não aparece: o nome não será inserido no arquivo.")
 
     a = doc.avaliacao
-    if doc.tipo in ("laudo", "relatorio") and not a.aplicacoes and not a.registros:
+    if doc.tipo in ("laudo", "relatorio", "relatorio_multiprofissional") and not a.aplicacoes and not a.registros:
         alertas.append("A avaliação não tem procedimentos registrados (entrevistas ou instrumentos).")
     for ap in a.aplicacoes:
         sit = situacao_versao(ap.versao, referencia, a.finalidade)

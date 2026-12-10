@@ -175,3 +175,55 @@ def test_catalogo_e_verificacao_por_finalidade(client):
     r = client.get(f"/api/core/avaliacoes/{id}")
     option = next(v for v in r.json()["opcoes"] if v["versao_id"] == item["versao_id"])
     assert option["situacao"]["liberado"] is True
+
+
+def test_finalidade_outra_e_transacao_sem_orfaos(client):
+    entrar(client)
+    body = {"faixa_etaria": "Adulto", "data_inicio": date.today().isoformat(), "finalidade_livre": "Finalidade fictícia descrita"}
+    a = client.post("/api/core/avaliacoes", json=body)
+    assert a.status_code == 200 and a.json()["finalidade"] == body["finalidade_livre"]
+    b = client.post("/api/core/avaliacoes", json=body)
+    assert b.json()["finalidade_id"] == a.json()["finalidade_id"]
+    body.update(finalidade_livre="Não deve persistir", faixa_etaria="perfil inválido")
+    assert client.post("/api/core/avaliacoes", json=body).status_code == 422
+    assert "Não deve persistir" not in [f["nome"] for f in client.get("/api/core/bootstrap").json()["finalidades"]]
+
+
+@pytest.mark.parametrize("entrada", ["correcao", "correcao_documento", "revisao_documento"])
+def test_espaco_direto_sem_pendencias_de_avaliacao_completa(client, entrada):
+    entrar(client)
+    r = client.post("/api/core/espacos", json={"entrada": entrada})
+    assert r.status_code == 200
+    id = r.json()["id"]
+    detail = client.get(f"/api/core/avaliacoes/{id}").json()
+    assert detail["fluxo_entrada"] == entrada
+    assert not any("entrevista" in p.lower() or "Demanda" in p for p in detail["pendencias"])
+    if entrada != "revisao_documento":
+        assert client.post(f"/api/core/avaliacoes/{id}/correcoes", json={"instrumento": "Material fictício", "resultado": "Anotação profissional de teste", "referencia": "Fonte fictícia para teste"}).status_code == 200
+    assert client.post(f"/api/core/avaliacoes/{id}/documentos", json={"tipo": "declaracao"}).status_code == 200
+
+
+def test_upload_privado_download_e_importacao_em_duas_etapas(client):
+    from test_arquivos_avaliacao import png, docx
+    entrar(client)
+    id = client.post("/api/core/espacos", json={"entrada": "correcao_documento"}).json()["id"]
+    body = {"nome_arquivo": "desenho.png", "arquivo_base64": base64.b64encode(png()).decode(), "categoria": "desenho", "confirmo_sem_identificadores": False}
+    url = f"/api/core/avaliacoes/{id}/anexos"
+    assert client.post(url, json=body).status_code == 422
+    body["confirmo_sem_identificadores"] = True
+    r = client.post(url, json=body)
+    assert r.status_code == 200, r.text
+    anexo = r.json()["id"]
+    download = client.get(f"/api/core/anexos/{anexo}/arquivo")
+    assert download.status_code == 200 and download.content.startswith(b"\x89PNG")
+    assert download.headers["cache-control"] == "no-store"
+    assert "attachment" in download.headers["content-disposition"]
+    original = {"nome_arquivo": "relatorio.docx", "arquivo_base64": base64.b64encode(docx()).decode()}
+    before = client.get("/api/core/documentos").json()
+    preview = client.post("/api/core/documentos/importar/previa", json=original)
+    assert preview.status_code == 200 and preview.json()["salvo"] is False
+    assert client.get("/api/core/documentos").json() == before
+    imported = client.post(f"/api/core/avaliacoes/{id}/documentos/importar", json={"tipo": "relatorio", "texto": preview.json()["texto"], "confirmo_sem_identificadores": True})
+    assert imported.status_code == 200 and imported.json()["status"] == "rascunho"
+    client.post("/api/core/logout", json={})
+    assert client.get(f"/api/core/anexos/{anexo}/arquivo").status_code == 401

@@ -41,6 +41,10 @@
       "dest": "/web/assets/$1"
     },
     {
+      "src": "/fluxos\\.js",
+      "dest": "/web/fluxos.js"
+    },
+    {
       "src": "/workspace\\.(css|js)",
       "dest": "/web/workspace.$1"
     },

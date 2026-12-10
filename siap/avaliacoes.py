@@ -28,7 +28,7 @@ from .models import (
     agora_utc,
 )
 
-FAIXAS_ETARIAS = ("Criança", "Adolescente", "Adulto", "Idoso")
+FAIXAS_ETARIAS = ("Criança", "Adolescente", "Adulto", "Idoso", "Não informada")
 ESCOLARIDADES = (
     "", "Não alfabetizado", "Educação infantil", "Fundamental incompleto", "Fundamental completo",
     "Médio incompleto", "Médio completo", "Superior incompleto", "Superior completo", "Pós-graduação",
