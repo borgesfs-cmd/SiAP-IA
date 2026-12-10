@@ -415,7 +415,8 @@ def resumo_dados_registrados(a: Avaliacao) -> str:
     if a.demanda:
         linhas.append(f"Demanda: {a.demanda}")
     for r in a.registros:
-        linhas.append(f"[{r.data:%d/%m/%Y}] {r.tipo}: {r.conteudo}")
+        texto_registro = r.conteudo.split("\n\n[SYNAPSI_EVIDENCIA_V1]\n", 1)[0]
+        linhas.append(f"[{r.data:%d/%m/%Y}] {r.tipo}: {texto_registro}")
     for ap in a.aplicacoes:
         linhas.append(f"Instrumento: {ap.versao.rotulo}, aplicado em {ap.data_aplicacao:%d/%m/%Y} ({ap.modalidade})")
         for r in ap.resultados:

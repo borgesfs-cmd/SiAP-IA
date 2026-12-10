@@ -275,3 +275,34 @@ def test_api_audio_e_transcricao_do_inquerito_vinculados_ao_htp(client):
     base['texto'] = 'pessoa@example.com'
     assert client.post(f'/api/core/avaliacoes/{id}/anexos', json=base).status_code == 422
     assert len(client.get(f'/api/core/avaliacoes/{id}').json()['anexos']) == before
+
+
+def test_dashboard_calculo_visual_e_integracao_http(client):
+    from tests.test_apoio_resultados import figura
+    entrar(client)
+    id=criar(client)
+    data={'metodo':'soma','respostas':'1;2;3','instrumento':'Exercício fictício',
+          'medida':'Medida fictícia','referencia':'Regra sintética própria'}
+    preview=client.post(f'/api/core/avaliacoes/{id}/apoio/calcular',json=data)
+    assert preview.status_code==200 and preview.json()['resultado']['valor']==6
+    assert preview.json()['registro_id'] is None
+    assert client.get(f'/api/core/avaliacoes/{id}/dashboard').json()['metricas']['medidas']==0
+    assert client.post(f'/api/core/avaliacoes/{id}/apoio/calcular',json=data|{'salvar':True}).status_code==422
+    r=client.post(f'/api/core/avaliacoes/{id}/apoio/calcular',json=data|{'salvar':True,'confirmo':True})
+    assert r.status_code==200 and r.json()['registro_id']
+    dash=client.get(f'/api/core/avaliacoes/{id}/dashboard').json()
+    assert dash['metricas']['medidas']==1 and dash['linhas'][0]['percentil'] is None
+    content={'nome_arquivo':'desenho.png','arquivo_base64':base64.b64encode(figura()).decode(),
+             'categoria':'desenho','confirmo_sem_identificadores':True}
+    x=client.post(f'/api/core/avaliacoes/{id}/anexos',json=content).json()['id']
+    body={'itens_desenho':[{'anexo_id':x,'papel':'casa'}]}
+    r=client.post(f'/api/core/avaliacoes/{id}/apoio/desenhos',json=body)
+    assert r.status_code==200 and r.json()['resultado']['itens'][0]['caixa_pct']==[20,30,61,71]
+    assert client.post(f'/api/core/avaliacoes/{id}/apoio/desenhos',json=body|{'salvar':True,'confirmo':True}).status_code==200
+    body['itens_desenho'][0]['papel']=['casa']
+    assert client.post(f'/api/core/avaliacoes/{id}/apoio/desenhos',json=body).status_code==422
+    campos=dict.fromkeys(['demanda','hipotese','evidencias','divergencias','alternativas','limites','conduta','referencia'],'Texto autoral fictício.')
+    assert client.post(f'/api/core/avaliacoes/{id}/apoio/integracao',json=campos|{'confirmo':True}).status_code==200
+    assert len(client.get(f'/api/core/avaliacoes/{id}/dashboard').json()['evidencias'])==3
+    client.cookies.clear()
+    assert client.get(f'/api/core/avaliacoes/{id}/dashboard').status_code==401

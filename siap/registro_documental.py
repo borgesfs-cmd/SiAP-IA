@@ -80,7 +80,7 @@ def montar(s: Session, avaliacao_id: int) -> render.Documento:
         b.append(render.Paragrafo("Nenhum registro."))
     for r in a.registros:
         b.append(render.Subsecao(f"{_br(r.data)} — {r.tipo}" + (f" (editado em {_br(r.editado_em)})" if r.editado_em else "")))
-        b.append(render.Paragrafo(r.conteudo))
+        b.append(render.Paragrafo(r.conteudo.split("\n\n[SYNAPSI_EVIDENCIA_V1]\n", 1)[0]))
 
     b.append(render.Secao("4. Instrumentos aplicados e resultados"))
     if not a.aplicacoes:

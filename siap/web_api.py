@@ -122,7 +122,7 @@ async def dados(request, permitidos, obrigatorios=()):
     if not isinstance(body, dict) or set(body) - set(permitidos) or set(obrigatorios) - set(body):
         raise HTTPException(422, "Campos inválidos ou obrigatórios ausentes.")
     for key, value in body.items():
-        if key in {"finalidade_id", "versao_id", "anterior_id", "idade", "n_fatores", "validade_dias", "aplicacao_id"}:
+        if key in {"finalidade_id", "versao_id", "anterior_id", "idade", "n_fatores", "validade_dias", "aplicacao_id", "limiar"}:
             if value is None and key in {"idade", "anterior_id", "aplicacao_id"}:
                 continue
             if type(value) is not int or value < (0 if key == "idade" else 1):
@@ -133,7 +133,12 @@ async def dados(request, permitidos, obrigatorios=()):
         elif key == "colunas":
             if not isinstance(value, list) or not value or len(value) > 40 or len(set(map(str, value))) != len(value) or any(not isinstance(v, str) or len(v) > 200 for v in value):
                 raise HTTPException(422, "Seleção de colunas inválida.")
-        elif key in {"confirmo_revisao_e_autoria", "aceite", "abrange_todas_finalidades", "confirmo_sem_identificadores"}:
+        elif key == "itens_desenho":
+            if not isinstance(value, list) or not 1 <= len(value) <= 6 or any(
+                not isinstance(v, dict) or set(v) != {"anexo_id", "papel"} or type(v["anexo_id"]) is not int or v["anexo_id"] < 1 or
+                not isinstance(v["papel"], str) or len(v["papel"]) > 20 for v in value):
+                raise HTTPException(422, "Confira a seleção dos desenhos.")
+        elif key in {"confirmo_revisao_e_autoria", "aceite", "abrange_todas_finalidades", "confirmo_sem_identificadores", "salvar", "confirmo"}:
             if type(value) is not bool:
                 raise HTTPException(422, "Confirmação inválida.")
         elif key == "secoes":
@@ -575,3 +580,47 @@ async def analisar(id: int, request: Request):
         result = es.afe(df, columns, n_fatores=body.get("n_fatores", 1))
     return {"origem": "Calculado pelo núcleo Python siap.estatistica", "metodo": body["metodo"],
             "qualidade": serializar(quality), "resultado": serializar(result)}
+
+
+@app.get(PREFIX + '/avaliacoes/{id}/dashboard')
+def dashboard_get(id: int):
+    from . import apoio_resultados as apoio
+    with transacao() as s:
+        return apoio.dashboard(s, id)
+
+
+@app.post(PREFIX + '/avaliacoes/{id}/apoio/calcular')
+async def apoio_calcular(id: int, request: Request):
+    from . import apoio_resultados as apoio
+    campos = ['metodo', 'respostas', 'instrumento', 'medida', 'referencia', 'gabarito', 'inversos', 'minimo', 'maximo']
+    body = await dados(request, campos + ['salvar', 'confirmo'], campos[:5])
+    gravar, confirmado = body.pop('salvar', False), body.pop('confirmo', False)
+    with transacao() as s:
+        av._avaliacao(s, id)
+        resultado = apoio.calcular(s, **body)
+        registro = apoio.salvar(s, id, resultado, confirmo=confirmado) if gravar else None
+        return {'resultado': resultado, 'registro_id': registro.id if registro else None}
+
+
+@app.post(PREFIX + '/avaliacoes/{id}/apoio/desenhos')
+async def apoio_desenhos(id: int, request: Request):
+    from . import apoio_resultados as apoio
+    body = await dados(request, ['itens_desenho', 'limiar', 'salvar', 'confirmo'], ['itens_desenho'])
+    itens = body.pop('itens_desenho')
+    gravar, confirmado = body.pop('salvar', False), body.pop('confirmo', False)
+    with transacao() as s:
+        resultado = apoio.integrar_desenhos(s, id, itens=itens, **body)
+        registro = apoio.salvar(s, id, resultado, confirmo=confirmado) if gravar else None
+        return {'resultado': resultado, 'registro_id': registro.id if registro else None}
+
+
+@app.post(PREFIX + '/avaliacoes/{id}/apoio/integracao')
+async def apoio_integracao(id: int, request: Request):
+    from . import apoio_resultados as apoio
+    campos = ['demanda', 'hipotese', 'evidencias', 'divergencias', 'alternativas', 'limites', 'conduta', 'referencia']
+    body = await dados(request, campos + ['confirmo'], campos + ['confirmo'])
+    confirmado = body.pop('confirmo')
+    with transacao() as s:
+        resultado = apoio.integracao_profissional(s, id, **body)
+        registro = apoio.salvar(s, id, resultado, confirmo=confirmado)
+        return {'resultado': resultado, 'registro_id': registro.id}

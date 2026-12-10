@@ -19,13 +19,17 @@ Versão atual: **MVP + Consultor IA, Análise qualitativa, Painéis e Estatísti
 - **Monitor SATEPSI (modo assistido):** você consulta o [site oficial](https://satepsi.cfp.org.br/) e registra a situação com evidência; o sistema bloqueia uso profissional de tudo que não estiver favorável **e** dentro da validade (padrão 90 dias). A verificação pode valer para todas as finalidades ou só para algumas. Um teste bloqueado não pode ser registrado numa avaliação.
 - **Auditoria e backup:** toda alteração é registrada; backup integral em JSON e **restauração** pela própria tela.
 
-O inventário inicial (14 testes / 15 versões) entra como **não verificado**, portanto bloqueado.
+O inventário inicial (15 testes / 16 versões, incluindo HTP) entra como **não verificado**, portanto bloqueado.
 
 > O sistema não armazena identificação direta de pessoas avaliadas e não substitui o julgamento profissional.
 
 ## Integração web — 10/12/2026
 
 Repositório oficial: [borgesfs-cmd/Synapsi](https://github.com/borgesfs-cmd/Synapsi). A interface web privada passa a chamar o núcleo Python existente e o mesmo PostgreSQL do Streamlit. Avaliações, baterias, aplicação/resultados, documentos, catálogo/SATEPSI, perfil, auditoria e análises de pesquisa estão conectados. Veja [arquitetura, validação e funcionalidades ainda mantidas no Streamlit](docs/INTEGRACAO_WEB.md).
+
+## Dashboard e consultoria técnica
+
+A interface web inclui dashboard por trabalho, filtros, percentis transcritos, cálculo aritmético com regra informada, descrição visual de desenhos e integração profissional. Veja [limites e validação](docs/DASHBOARD_E_APOIO.md) e a [matriz de competências e habilidades](docs/COMPETENCIAS_E_HABILIDADES.md). A matriz distingue recursos entregues de habilidades ainda em desenvolvimento.
 
 ## Como usar
 O sistema roda na nuvem e é acessado pelo navegador (não precisa instalar nada no Mac).

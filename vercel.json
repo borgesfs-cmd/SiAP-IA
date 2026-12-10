@@ -41,6 +41,10 @@
       "dest": "/web/assets/$1"
     },
     {
+      "src": "/resultados\\.js",
+      "dest": "/web/resultados.js"
+    },
+    {
       "src": "/fluxos\\.js",
       "dest": "/web/fluxos.js"
     },
