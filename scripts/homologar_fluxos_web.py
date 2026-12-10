@@ -139,6 +139,8 @@ def main():
                     page.locator('#clinical-integration').locator('..').locator('summary').click()
                     for name in ['demanda','hipotese','evidencias','divergencias','alternativas','limites','conduta','referencia']:
                         page.locator('#clinical-integration [name='+name+']').fill('Análise autoral fictícia, campo '+name)
+                    for name in ['procedimentos', 'correcao', 'analise', 'interpretacao', 'sintese_integrada']:
+                        page.locator('#clinical-integration [name=desenvolvimento_'+name+']').fill('Desenvolvimento fictício, etapa '+name)
                     page.locator('#clinical-integration [name=confirmo]').check()
                     page.locator('#clinical-integration button').click()
                     expect(page.locator('#notice')).to_contain_text('Análise salva')
