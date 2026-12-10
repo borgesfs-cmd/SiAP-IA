@@ -21,6 +21,7 @@ st.navigation({
         st.Page("paginas/qualitativo.py", title="Análise qualitativa", icon=":material/format_quote:"),
     ],
     "Testes e conformidade": [
+        st.Page("paginas/baterias.py", title="Baterias", icon=":material/library_books:"),
         st.Page("paginas/catalogo.py", title="Catálogo de testes", icon=":material/menu_book:"),
         st.Page("paginas/verificacao_satepsi.py", title="Verificação SATEPSI", icon=":material/verified:"),
         st.Page("paginas/finalidades.py", title="Finalidades", icon=":material/target:"),
