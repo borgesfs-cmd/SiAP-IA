@@ -171,9 +171,14 @@ def data_br(valor) -> str:
 
 
 def exigir_acesso() -> None:
-    """Se APP_PASSWORD estiver nos secrets, exige a senha antes de mostrar qualquer dado."""
+    """Exige autenticação; ausência de configuração nunca libera o acesso."""
     senha = _segredo("APP_PASSWORD")
-    if not senha or st.session_state.get("_autenticado"):
+    if not isinstance(senha, str) or not senha.strip():
+        st.session_state.pop("_autenticado", None)
+        st.error("Acesso bloqueado: configure APP_PASSWORD nos Secrets antes de utilizar o sistema.")
+        st.stop()
+        return
+    if st.session_state.get("_autenticado"):
         return
     _, centro, _ = st.columns([1, 1.3, 1])
     with centro:
