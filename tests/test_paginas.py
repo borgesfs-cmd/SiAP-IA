@@ -12,6 +12,7 @@ PAGINAS = ["paginas/inicio.py", "paginas/avaliacoes.py", "paginas/documentos.py"
 
 @pytest.fixture(autouse=True)
 def banco_isolado(monkeypatch, url_banco):
+    monkeypatch.setenv("SIAP_AMBIENTE", "teste")
     monkeypatch.setenv("DATABASE_URL", url_banco)
     monkeypatch.chdir(RAIZ)
 
@@ -51,3 +52,12 @@ def test_url_invalida_mostra_erro_amigavel(monkeypatch):
     at.run()
     assert not at.exception
     assert "Banco de dados não configurado" in at.error[0].value
+
+
+def test_producao_sem_senha_bloqueia(monkeypatch):
+    monkeypatch.setenv("SIAP_AMBIENTE", "producao")
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    at = AppTest.from_file(str(RAIZ / "app.py"), default_timeout=30)
+    at.run()
+    assert not at.metric
+    assert any("APP_PASSWORD" in e.value for e in at.error)
