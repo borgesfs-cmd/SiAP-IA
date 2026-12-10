@@ -13,3 +13,4 @@ fpdf2>=2.8,<3
 fastapi>=0.115,<1
 pypdf>=5,<7
 Pillow>=11,<13
+mutagen>=1.47,<2

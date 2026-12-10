@@ -37,7 +37,7 @@ def test_panorama_mostra_inventario_bloqueado():
     at = AppTest.from_file(str(RAIZ / "app.py"), default_timeout=30)
     autenticar(at)
     metricas = {m.label: m.value for m in at.metric}
-    assert metricas["Testes no catálogo"] == "15"  # 14 testes, 15 versões
+    assert metricas["Testes no catálogo"] == "16"  # 15 testes, 16 versões
     assert metricas["Testes elegíveis"] == "0"
 
 

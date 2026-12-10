@@ -169,3 +169,66 @@ def test_migracao_e_upload_postgresql_ci():
         with admin.begin() as c:
             c.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         admin.dispose()
+
+
+def wav():
+    import wave
+    b = io.BytesIO()
+    with wave.open(b, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b'\x00\x00' * 800)
+    return b.getvalue()
+
+
+def test_audio_de_inquerito_preserva_conteudo_e_contexto_do_htp(fabrica):
+    from siap.inventario import carregar_inventario_inicial
+    from siap.models import VersaoInstrumento, Instrumento
+    with fabrica.begin() as s:
+        carregar_inventario_inicial(s)
+        htp = s.scalar(select(VersaoInstrumento).join(Instrumento).where(Instrumento.sigla == 'HTP'))
+        assert not catalogo.pode_uso_profissional(s, htp.id).liberado
+        a = space(s)
+        x = arq.anexar(s, a.id, conteudo=wav(), nome_arquivo='audio.wav', categoria='inquerito_audio',
+                       versao_id=htp.id, descricao='Casa · trecho 1', confirmo_sem_identificadores=True)
+        id = x.id
+        assert x.tipo == 'audio/wav' and 'HTP' in x.descricao and 'Casa · trecho 1' in x.descricao
+        assert not a.registros  # Anexar não inventa transcrição nem análise.
+    with fabrica.begin() as s:
+        assert arq.carregar(s, id).conteudo == wav()
+
+
+@pytest.mark.parametrize('content,name', [(b'falso', 'x.mp3'), (b'falso', 'x.m4a'),
+    (b'OggS', 'x.ogg'), (b'falso', 'x.opus'), (wav()[:-100], 'x.wav'), (wav(), 'x.mp3')])
+def test_audio_recusa_formato_falso_ou_truncado(content, name):
+    with pytest.raises(catalogo.ErroValidacao):
+        arq.validar_arquivo(content, name)
+
+
+def test_transcricao_revisada_e_original_no_mesmo_processo(fabrica):
+    with fabrica.begin() as s:
+        a = space(s)
+        original = docx('Transcrição fictícia original.')
+        x = arq.anexar(s, a.id, conteudo=original, nome_arquivo='inquerito.docx',
+            categoria='inquerito_transcricao', texto='Transcrição fictícia revisada pelo profissional.',
+            descricao='Pessoa', confirmo_sem_identificadores=True)
+        assert a.registros[0].tipo == 'Outro'
+        assert f'Anexo {x.id}' in a.registros[0].conteudo
+        assert 'revisada pelo profissional' in a.registros[0].conteudo
+        assert x.conteudo == original
+
+
+@pytest.mark.parametrize('categoria,content,name,texto', [
+    ('inquerito_audio', docx(), 'x.docx', ''),
+    ('desenho', wav(), 'x.wav', ''),
+    ('entrevista_transcricao', png(), 'x.png', ''),
+    ('entrevista_audio', wav(), 'x.wav', 'Texto não deve acompanhar áudio'),
+    ('inquerito_transcricao', docx(), 'x.docx', 'pessoa@example.com'),
+])
+def test_materiais_recusam_categorias_incoerentes_e_texto_identificado(fabrica, categoria, content, name, texto):
+    with fabrica.begin() as s:
+        a = space(s)
+        with pytest.raises(catalogo.ErroValidacao):
+            arq.anexar(s, a.id, conteudo=content, nome_arquivo=name, categoria=categoria,
+                       texto=texto, confirmo_sem_identificadores=True)

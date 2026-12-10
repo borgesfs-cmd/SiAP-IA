@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+import wave
 import urllib.request
 
 from cryptography import x509
@@ -34,6 +35,8 @@ def main():
         engine = criar_engine(url)
         with fabrica_sessoes(engine).begin() as s:
             carregar_finalidades_padrao(s)
+            from siap.inventario import carregar_inventario_inicial
+            carregar_inventario_inicial(s)
         engine.dispose()
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
@@ -48,6 +51,11 @@ def main():
         doc = Document()
         doc.add_paragraph("Texto fictício para revisão do processo.")
         doc.save(p/"revisao.docx")
+        with wave.open(str(p/'inquerito.wav'), 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(b'\x00\x00' * 800)
         with (OUT/"servidor.log").open("w") as log:
             proc = subprocess.Popen([sys.executable,"-m","uvicorn","scripts.servidor_web_teste:app",
                 "--host","127.0.0.1","--port","8877","--ssl-keyfile",str(p/"key.pem"),"--ssl-certfile",str(p/"cert.pem")],
@@ -83,10 +91,31 @@ def main():
                     expect(page.get_by_role("heading",name="Folhas de respostas, desenhos e outros materiais")).to_be_visible()
                     page.locator('#upload-material input[name=arquivo]').set_input_files(str(p/"desenho.png"))
                     page.locator('#upload-material input[type=checkbox]').check()
-                    page.locator("#upload-material button").click()
+                    page.locator("#upload-material [type=submit]").click()
                     expect(page.get_by_role("status")).to_contain_text("Material salvo")
                     page.get_by_role("button",name="Visualizar imagem",exact=True).click()
                     expect(page.locator(".material-preview img")).to_be_visible()
+                    page.locator('[data-work-tab="entrevistas"]').click()
+                    page.locator('#upload-material [name=categoria]').select_option('inquerito_audio')
+                    htp = page.locator('#upload-material [name=versao_id] option').filter(has_text='HTP').first.get_attribute('value')
+                    page.locator('#upload-material [name=versao_id]').select_option(htp)
+                    page.locator('#upload-material [name=arquivo]').set_input_files(str(p/'inquerito.wav'))
+                    page.locator('#upload-material input[type=checkbox]').check()
+                    page.locator('#upload-material [type=submit]').click()
+                    expect(page.get_by_role('status')).to_contain_text('Material salvo')
+                    page.get_by_role('button',name='Ouvir áudio',exact=True).click()
+                    expect(page.locator('.material-preview audio')).to_be_visible()
+                    page.wait_for_function("document.querySelector('audio').readyState >= 1")
+                    page.locator('#upload-material [name=categoria]').select_option('inquerito_transcricao')
+                    page.locator('#upload-material [name=versao_id]').select_option(htp)
+                    page.locator('#upload-material [name=arquivo]').set_input_files(str(p/'revisao.docx'))
+                    page.locator('#preview-transcript').click()
+                    expect(page.locator('#upload-material [name=texto]')).to_have_value('Texto fictício para revisão do processo.')
+                    page.locator('#upload-material [name=texto]').fill('Inquérito fictício conferido pelo profissional.')
+                    page.locator('#upload-material input[type=checkbox]').check()
+                    page.locator('#upload-material [type=submit]').click()
+                    expect(page.get_by_role('status')).to_contain_text('Transcrição revisada adicionada')
+                    expect(page.locator('.textblock').filter(has_text='Inquérito fictício conferido')).to_have_count(1)
                     page.locator('[data-work-tab="correcao"]').click()
                     page.locator('#loose-correction [name=instrumento]').fill("Material fictício")
                     page.locator('#loose-correction [name=resultado]').fill("Observação profissional exclusivamente fictícia.")
@@ -108,6 +137,12 @@ def main():
                     expect(page.get_by_role("status")).to_contain_text("Avaliação criada")
                     page.locator('#nav [data-page="documents"]').click()
                     expect(page.get_by_role("heading",name="Relatório Multiprofissional",exact=True)).to_be_visible()
+                    page.locator('#nav [data-page="catalog"]').click()
+                    expect(page.locator('#new-instrument [name=nome]')).to_be_visible()
+                    page.locator('#new-instrument [name=nome]').fill('Instrumento fictício novo')
+                    page.locator('#new-instrument [name=nome_versao]').fill('Edição fictícia de teste')
+                    page.locator('#new-instrument button').click()
+                    expect(page.get_by_role('status')).to_contain_text('Instrumento e versão cadastrados')
                     page.reload()
                     expect(page.get_by_role("heading",name="Mais ciência. Menos complexidade.")).to_be_visible()
                     page.screenshot(path=str(OUT/"inicio-desktop.png"),full_page=True)
