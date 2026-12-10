@@ -60,12 +60,13 @@ def verificar_anonimizacao(df: pd.DataFrame) -> None:
     if suspeitas:
         raise ErroValidacao("O arquivo parece conter dados de identificação (colunas: " + ", ".join(suspeitas)
                             + "). Remova-as e use apenas códigos.")
-    for coluna in [c for c in df.columns if not pd.api.types.is_numeric_dtype(df[c])]:
-        amostra = " ".join(df[coluna].dropna().astype(str).head(500))
-        try:
-            av.verificar_sem_identificadores(amostra)
-        except ErroValidacao:
-            raise ErroValidacao(f"A coluna “{coluna}” parece conter CPF, e-mail ou telefone. Anonimize antes de importar.")
+    for coluna in df.columns:
+        # Verifica todos os valores, inclusive colunas numéricas; não concatena células.
+        for valor in df[coluna].dropna():
+            try:
+                av.verificar_sem_identificadores(str(valor))
+            except ErroValidacao:
+                raise ErroValidacao(f"A coluna “{coluna}” parece conter CPF, e-mail ou telefone. Anonimize antes de importar.") from None
 
 
 def colunas_numericas(df: pd.DataFrame) -> list[str]:
