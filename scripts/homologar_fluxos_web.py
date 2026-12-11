@@ -192,8 +192,32 @@ def main():
                     page.locator('#new-instrument [name=nome_versao]').fill('Edição fictícia de teste')
                     page.locator('#new-instrument button').click()
                     expect(page.locator('#notice')).to_contain_text('Instrumento e versão cadastrados')
+                    from scripts.popular_modelos import instalar_caso
+                    from siap.modelos_demonstracao import modelos
+                    def api_modelos(path, body=None):
+                        url='https://localhost:8877/api/core'+path
+                        response=ctx.request.get(url) if body is None else ctx.request.post(url,data=body)
+                        assert response.ok, (path,response.text())
+                        return response.json()
+                    boot=api_modelos('/bootstrap')
+                    fid=next(f['id'] for f in boot['finalidades'] if f['nome']=='Psicodiagnóstico')
+                    for m in modelos()[:2]:
+                        instalar_caso(api_modelos,m,fid,api_modelos('/avaliacoes'))
                     page.reload()
                     expect(page.get_by_role("heading",name="Mais ciência. Menos complexidade.")).to_be_visible()
+                    page.locator('#nav [data-page="models"]').click()
+                    expect(page.get_by_role('heading',name='Modelos completos de avaliação',exact=True)).to_be_visible()
+                    expect(page.get_by_role('button',name='Explorar avaliação →')).to_have_count(2)
+                    page.screenshot(path=str(OUT/'modelos-completos.png'),full_page=True)
+                    page.get_by_role('button',name='Explorar avaliação →').first.click()
+                    page.locator('[data-work-tab="painel"]').click()
+                    expect(page.get_by_role('heading',name='Análise integrada do modelo fictício')).to_be_visible()
+                    page.locator('[data-work-tab="documentos"]').click()
+                    page.locator('[data-open-doc]').first.click()
+                    expect(page.locator('#main')).to_contain_text('MODELO FICTÍCIO · REDAÇÃO COMPLETA')
+                    expect(page.locator('#sections textarea').first).not_to_have_value('')
+                    page.screenshot(path=str(OUT/'documento-modelo-completo.png'),full_page=True)
+                    page.locator('#nav [data-page="home"]').click()
                     page.screenshot(path=str(OUT/"inicio-desktop.png"),full_page=True)
                     page.set_viewport_size({"width":390,"height":844})
                     page.screenshot(path=str(OUT/"inicio-mobile.png"),full_page=True)

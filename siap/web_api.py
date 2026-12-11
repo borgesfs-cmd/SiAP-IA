@@ -159,12 +159,17 @@ def campos(obj, nomes):
 
 
 def avaliacao_json(a):
+    from .modelos_demonstracao import PREFIXO
+    partes = a.contexto.removeprefix(PREFIXO).split(' · ', 1) if a.contexto.startswith(PREFIXO) else []
     return {**campos(a, "id codigo finalidade_id faixa_etaria idade escolaridade contexto demanda status data_inicio fluxo_entrada"),
-            "finalidade": a.finalidade.nome}
+            "finalidade": a.finalidade.nome,
+            "modelo": {'chave': partes[0], 'titulo': partes[1]} if len(partes) == 2 else None}
 
 
 def documento_json(s, d):
+    from .modelos_demonstracao import PREFIXO
     return {**campos(d, "id codigo tipo status avaliacao_id"),
+            "modelo": d.avaliacao.contexto.startswith(PREFIXO),
             "secoes": [campos(sec, "id titulo conteudo") for sec in d.secoes],
             "checagem": serializar(dc.checar(s, d.id))}
 
@@ -315,6 +320,13 @@ async def espacos_post(request: Request):
         if s.bind.dialect.name == "postgresql":
             s.execute(text("LOCK TABLE avaliacoes IN SHARE ROW EXCLUSIVE MODE"))
         return serializar(avaliacao_json(fluxo.criar_espaco(s, **body)))
+
+
+@app.post(PREFIX + "/avaliacoes/{id}/status")
+async def avaliacao_status(id: int, request: Request):
+    body = await dados(request, ['status'], ['status'])
+    with transacao() as s:
+        return avaliacao_json(av.alterar_status(s, id, body['status']))
 
 
 @app.get(PREFIX + "/avaliacoes/{id}")

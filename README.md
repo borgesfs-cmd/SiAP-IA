@@ -70,3 +70,26 @@ O formulário não implementa interpretação automática, normas ou critérios 
 de instrumentos. O desenvolvimento é salvo no registro auditado, junto dos IDs das
 fontes disponíveis; integrações anteriores continuam compatíveis. A síntese é redação
 para revisão profissional e não emite nem aprova documentos automaticamente.
+
+
+### Modelos completos para demonstração
+
+A galeria **Modelos completos** identifica casos pelo contexto `MODELO SYNAPSI V1`.
+São dois casos por finalidade principal (14 no total), com registros de entrevista,
+história, observações, planejamento/bateria, análise integrada e devolutiva. Cada
+caso tem PDF, DOCX, gráfico PNG e um breve sinal sonoro explicitamente identificado
+como teste do reprodutor, sem fala ou entrevista. Os cálculos usam tarefas autorais
+e não simulam normas, percentis ou aplicações de instrumentos comerciais.
+
+Os 16 documentos têm redação integral, permanecem como rascunhos demonstrativos e
+podem ser exportados sem atribuir autoria ao perfil profissional configurado.
+Modelos não recebem aprovação ou emissão profissional. O encerramento dos casos é
+administrativo, não valida métodos ou conclusões. As sete baterias salvas são
+coleções de referências para planejamento, não foram aplicadas aos personagens e
+não alteram a elegibilidade de nenhum instrumento.
+
+Instalação explícita, somente em ambiente aberto de testes:
+`python -m scripts.popular_modelos --url https://seu-endereco --aplicar`.
+Sem `--aplicar`, o comando apenas mostra o manifesto. Reexecuções retomam dados
+pelos marcadores e conferem os casos encerrados; não removem registros existentes.
+O script não repete uma escrita cujo resultado seja incerto.
