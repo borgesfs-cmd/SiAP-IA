@@ -41,7 +41,10 @@ def documento_psicologico(conteudo: dict, *, final: bool) -> render.Documento:
     blocos.append(render.Espaco())
     blocos.append(render.Paragrafo(f"{local + ', ' if local else ''}{data_extenso(data_emissao)}.", alinhamento="direita"))
     autor = conteudo["autor"]
-    blocos.append(render.Assinatura(autor["nome"], autor["crp"], autor.get("titulacao") or ""))
+    if conteudo.get('demonstrativo'):
+        blocos.append(render.Paragrafo('MODELO FICTÍCIO — SEM ASSINATURA OU VALIDADE PROFISSIONAL', alinhamento='centro'))
+    else:
+        blocos.append(render.Assinatura(autor["nome"], autor["crp"], autor.get("titulacao") or ""))
     return render.Documento(
         blocos,
         cabecalho_alerta="" if final else "RASCUNHO — SEM VALIDADE COMO DOCUMENTO PSICOLÓGICO",

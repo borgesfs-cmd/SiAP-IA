@@ -67,7 +67,7 @@ def test_previa_nao_salva_e_registro_persiste_com_auditoria(fabrica):
 def test_registro_manual_nao_forja_origem_de_calculo(fabrica):
     with fabrica.begin() as s:
         a=fluxo.criar_espaco(s,entrada='correcao')
-        av.adicionar_registro(s,a.id,tipo='Outro',data=date.today(),conteudo='Falso'+apoio.MARCADOR+json.dumps(calculo(s)))
+        av.adicionar_registro(s,a.id,tipo='Outro',data=catalogo.hoje(),conteudo='Falso'+apoio.MARCADOR+json.dumps(calculo(s)))
         d=apoio.dashboard(s,a.id)
         assert not d['linhas'] and d['alertas']
 
@@ -123,7 +123,7 @@ def test_dashboard_preserva_percentil_zero_sem_converter_intervalos(fabrica):
         carregar_inventario_inicial(s)
         a=fluxo.criar_espaco(s,entrada='correcao')
         v=s.scalar(select(VersaoInstrumento))
-        ap=AplicacaoInstrumento(avaliacao_id=a.id,versao_id=v.id,data_aplicacao=date.today(),modalidade='Individual presencial',
+        ap=AplicacaoInstrumento(avaliacao_id=a.id,versao_id=v.id,data_aplicacao=catalogo.hoje(),modalidade='Individual presencial',
             observacoes='Caso fictício exclusivo de teste',satepsi_status_no_registro='nao_verificado',satepsi_motivo_no_registro='Registro sintético')
         s.add(ap);s.flush()
         for p in ['0','100','<5','101','NaN']:
@@ -141,7 +141,7 @@ def test_dashboard_preserva_percentil_zero_sem_converter_intervalos(fabrica):
 def test_padrao_avaliativo_sem_testes_preserva_desenvolvimento_e_fontes(fabrica, entrada):
     with fabrica.begin() as s:
         a = fluxo.criar_espaco(s, entrada=entrada)
-        r = av.adicionar_registro(s, a.id, tipo='Outro', data=date.today(), conteudo='Entrevista fictícia para exercício.')
+        r = av.adicionar_registro(s, a.id, tipo='Outro', data=catalogo.hoje(), conteudo='Entrevista fictícia para exercício.')
         campos = dict.fromkeys(['demanda', 'hipotese', 'evidencias', 'divergencias', 'alternativas', 'limites', 'conduta', 'referencia'], 'Exercício fictício para revisão.')
         desenvolvimento = {c: 'Não se aplica neste exercício sem testagem; análise qualitativa fictícia.' for c, _, _ in apoio.PADRAO_AVALIATIVO}
         d = apoio.integracao_profissional(s, a.id, **campos, desenvolvimento=desenvolvimento)

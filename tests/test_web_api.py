@@ -42,7 +42,7 @@ def entrar(c):
 def criar(c):
     b = c.get("/api/core/bootstrap").json()
     r = c.post("/api/core/avaliacoes", json={"finalidade_id": b["finalidades"][0]["id"],
-        "faixa_etaria": "Adulto", "data_inicio": date.today().isoformat(), "demanda": "Demanda fictícia"})
+        "faixa_etaria": "Adulto", "data_inicio": catalogo.hoje().isoformat(), "demanda": "Demanda fictícia"})
     assert r.status_code == 200, r.text
     return r.json()["id"]
 
@@ -77,7 +77,7 @@ def test_avaliacao_compartilha_banco_e_recusa_identificadores(client):
     with web.fabrica().begin() as s:
         assert s.get(Avaliacao, id).codigo.startswith("AV-")
         assert s.scalar(select(RegistroAuditoria).where(RegistroAuditoria.acao == "criar_avaliacao"))
-    body = {"tipo": "Entrevista", "data": date.today().isoformat(), "conteudo": "CPF 123.456.789-00"}
+    body = {"tipo": "Entrevista", "data": catalogo.hoje().isoformat(), "conteudo": "CPF 123.456.789-00"}
     assert client.post(f"/api/core/avaliacoes/{id}/registros", json=body).status_code == 422
     body["conteudo"] = "Relato fictício para teste de persistência."
     assert client.post(f"/api/core/avaliacoes/{id}/registros", json=body).status_code == 200
@@ -101,7 +101,7 @@ def test_bateria_revisoes_e_bloqueio_satepsi(client):
     assert client.post("/api/core/baterias", json=body).json()["revisao"] == 2
     assert len(client.get("/api/core/baterias").json()) == 2
     r = client.post(f"/api/core/avaliacoes/{id}/aplicacoes", json={"versao_id": vid,
-        "data_aplicacao": date.today().isoformat(), "modalidade": "Coletiva presencial"})
+        "data_aplicacao": catalogo.hoje().isoformat(), "modalidade": "Coletiva presencial"})
     assert r.status_code == 422 and "bloqueado" in r.json()["detail"].lower()
 
 
@@ -164,7 +164,7 @@ def test_catalogo_e_verificacao_por_finalidade(client):
     item = next(x for x in client.get("/api/core/catalogo").json() if "contrato HTTP" in x["instrumento"])
     assert item["situacao"]["liberado"] is False
     b = client.get("/api/core/bootstrap").json()
-    body = {"status": "favoravel", "data_consulta": date.today().isoformat(), "fonte": "Fonte fictícia de teste",
+    body = {"status": "favoravel", "data_consulta": catalogo.hoje().isoformat(), "fonte": "Fonte fictícia de teste",
         "validade_dias": 30, "abrange_todas_finalidades": False, "finalidades_ids": [b["finalidades"][0]["id"]]}
     endpoint = f'/api/core/catalogo/{item["versao_id"]}/verificacoes'
     assert client.post(endpoint, json=body).status_code == 422
@@ -179,7 +179,7 @@ def test_catalogo_e_verificacao_por_finalidade(client):
 
 def test_finalidade_outra_e_transacao_sem_orfaos(client):
     entrar(client)
-    body = {"faixa_etaria": "Adulto", "data_inicio": date.today().isoformat(), "finalidade_livre": "Finalidade fictícia descrita"}
+    body = {"faixa_etaria": "Adulto", "data_inicio": catalogo.hoje().isoformat(), "finalidade_livre": "Finalidade fictícia descrita"}
     a = client.post("/api/core/avaliacoes", json=body)
     assert a.status_code == 200 and a.json()["finalidade"] == body["finalidade_livre"]
     b = client.post("/api/core/avaliacoes", json=body)

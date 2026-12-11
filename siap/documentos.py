@@ -266,6 +266,9 @@ def checar(s: Session, documento_id: int, referencia: date | None = None) -> Che
     """Verificação de requisitos (bloqueiam a aprovação) e de consistência (alertas)."""
     doc = _documento(s, documento_id)
     bloqueios, alertas = [], []
+    from .modelos_demonstracao import PREFIXO
+    if doc.avaliacao.contexto.startswith(PREFIXO):
+        bloqueios.append('Modelo fictício: disponível para estudo e exportação de prévia, sem aprovação ou emissão profissional.')
     perfil = obter_perfil(s)
     if not _perfil_completo(perfil):
         bloqueios.append("Preencha seus dados profissionais (nome e CRP).")
@@ -400,6 +403,11 @@ def conteudo_para_exportar(s: Session, documento_id: int) -> tuple[dict, bool]:
     perfil = obter_perfil(s)
     conteudo = _conteudo_canonico(doc, perfil, hoje())
     conteudo["hash"] = None
+    from .modelos_demonstracao import PREFIXO
+    if doc.avaliacao.contexto.startswith(PREFIXO):
+        conteudo['demonstrativo'] = True
+        conteudo['autor'] = {'nome': '', 'crp': '', 'titulacao': ''}
+        conteudo['local'] = ''
     return conteudo, False
 
 

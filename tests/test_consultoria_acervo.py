@@ -65,8 +65,8 @@ def test_contexto_nao_envia_imagens_gabaritos_ou_nomes_de_arquivos(fabrica):
     with fabrica.begin() as s:
         a=espaco(s)
         # Simula um bloco de descrição visual no mesmo contrato de registros.
-        av.adicionar_registro(s,a.id,tipo='Outro',data=date.today(),conteudo='Descrição'+apoio.MARCADOR+json.dumps({'tipo':'desenhos','pixels':999}))
-        av.adicionar_registro(s,a.id,tipo='Entrevista',data=date.today(),conteudo='Relato fictício de dificuldade de memória.')
+        av.adicionar_registro(s,a.id,tipo='Outro',data=catalogo.hoje(),conteudo='Descrição'+apoio.MARCADOR+json.dumps({'tipo':'desenhos','pixels':999}))
+        av.adicionar_registro(s,a.id,tipo='Entrevista',data=catalogo.hoje(),conteudo='Relato fictício de dificuldade de memória.')
         c=ca.contexto_caso(s,a.id)
         texto=json.dumps(c,ensure_ascii=False)
         assert 'pixels' not in texto and 'gabarito' not in texto and 'Relato fictício' in texto
