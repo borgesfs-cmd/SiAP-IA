@@ -259,7 +259,7 @@ class DocumentoPsicologico(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     avaliacao_id: Mapped[int] = mapped_column(ForeignKey("avaliacoes.id"))
     codigo: Mapped[str] = mapped_column(String(40), unique=True)
-    tipo: Mapped[str] = mapped_column(String(20))
+    tipo: Mapped[str] = mapped_column(String(40))
     titulo: Mapped[str] = mapped_column(String(120))
     status: Mapped[str] = mapped_column(String(20), default="rascunho")
     substitui_id: Mapped[int | None] = mapped_column(ForeignKey("documentos.id"), nullable=True)

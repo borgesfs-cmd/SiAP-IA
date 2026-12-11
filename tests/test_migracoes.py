@@ -39,3 +39,11 @@ def test_producao_aceita_postgresql_tls(monkeypatch):
     monkeypatch.setenv("SIAP_AMBIENTE", "producao")
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@example.org/db?sslmode=require")
     assert database_url().startswith("postgresql+psycopg://")
+
+
+def test_tipos_documentais_cabem_no_campo_persistido():
+    from siap.documentos import MODELOS
+    from siap.models import DocumentoPsicologico
+    tamanho=DocumentoPsicologico.__table__.c.tipo.type.length
+    assert all(len(tipo)<=tamanho for tipo in MODELOS)
+    assert len('relatorio_multiprofissional')<=tamanho
