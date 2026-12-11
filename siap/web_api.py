@@ -89,7 +89,7 @@ def transacao():
     with fabrica().begin() as s:
         # Migrações são aplicadas por scripts/migrar.py, fora de requisições concorrentes.
         revision = s.scalar(text("SELECT version_num FROM alembic_version"))
-        if revision not in {"0007", "0008"}:
+        if revision not in {"0007", "0008", "0009"}:
             raise HTTPException(503, "Atualização do banco pendente. Execute as migrações da versão publicada.")
         s.info["revisao_banco"] = revision
         yield s
